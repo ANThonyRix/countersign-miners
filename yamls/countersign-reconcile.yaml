@@ -1,0 +1,110 @@
+version: "1"
+kind: miner
+slug: countersign-reconcile
+protocol: generic
+name: Countersign Deterministic Three-Way Reconciliation & Contract Auditor
+description: >
+  Zero-LLM deterministic commercial reconciliation engine for three-way
+  invoice, purchase order, and goods-receipt (GRN) matching plus structured
+  contract obligation and deadline auditing. Computes exact penny-accurate
+  unit-price, damaged/short-receipt quantity, and auxiliary-charge variances.
+base_url: https://countersign.ink
+
+docs:
+  website: https://countersign.ink/miners.html
+  documentation: https://github.com/ANThonyRix/countersign-miners#countersign-reconcile
+  repository: https://github.com/ANThonyRix/countersign-miners
+
+auth:
+  type: none
+
+rate_limit_per_sec: 10
+cache_ttl_sec: 0
+circuit_threshold: 5
+circuit_cooldown_seconds: 30
+
+endpoints:
+  - path: /three-way
+    external_path: /api/miners/countersign-reconcile/three-way
+    method: POST
+    description: >
+      Perform deterministic three-way matching between a supplier invoice and
+      purchase-order / goods-receipt (GRN) ledger records. Computes exact
+      discrepancies across unit price, damaged or short-delivered quantities,
+      freight/tax charges, currency mismatches, and invoice arithmetic errors.
+    intents:
+      - INVOICE_LEDGER_RECONCILE_GENERAL
+    params:
+      body:
+        required:
+          - name: invoice
+            type: string
+            intents: ["*"]
+            description: Invoice text or structured JSON containing quantities, unit prices, charges, and total.
+            example: "INV-2026-4410: 500x SKF 6205-2RS bearings @ $14.50 = $7,250.00 + $450.00 freight = $7,700.00 USD, Net 30"
+          - name: ledger
+            type: string
+            intents: ["*"]
+            description: Purchase order and optional goods receipt (GRN) ledger text or JSON to reconcile against.
+            example: "PO-2026-1102: 500x SKF 6205-2RS bearings @ $13.80 = $6,900.00 + $450.00 freight = $7,350.00 USD; GRN-2026-889: 480 units received intact, 20 damaged"
+
+  - path: /contract-audit
+    external_path: /api/miners/countersign-reconcile/contract-audit
+    method: POST
+    description: >
+      Audit contract text deterministically to extract binding obligations
+      (deliverables, payment milestones, SLAs, compliance duties), cite exact
+      clause wording, and flag explicit due dates that are already overdue.
+    intents:
+      - CONTRACT_OBLIGATION_AUDIT_GENERAL
+    params:
+      body:
+        required:
+          - name: contract
+            type: string
+            intents: ["*"]
+            description: Plain text of the contract or commercial clauses to audit.
+            example: "Supplier shall deliver 500 bearings by 2026-11-15. Buyer shall pay within Net 30 of clean goods receipt."
+
+semantics:
+  signal_mapping:
+    label_field: decision
+    confidence_field: confidence
+    reason_field: explanation
+  supported_intents:
+    - INVOICE_LEDGER_RECONCILE_GENERAL
+    - CONTRACT_OBLIGATION_AUDIT_GENERAL
+
+intent_mapping:
+  INVOICE_LEDGER_RECONCILE_GENERAL:
+    endpoint: /three-way
+    input:
+      invoice:
+        from: invoice
+        how: "Full invoice text or reference with amounts and line items."
+      ledger:
+        from: ledger
+        how: "Purchase order, ledger, and any goods receipt (GRN) text."
+    output:
+      reconciled:
+        path: reconciled
+      discrepancy:
+        path: discrepancy
+      explanation:
+        path: explanation
+
+  CONTRACT_OBLIGATION_AUDIT_GENERAL:
+    endpoint: /contract-audit
+    input:
+      contract:
+        from: contract
+        how: "Contract text or clauses to audit for obligations and deadlines."
+    output:
+      verdict:
+        path: verdict
+      obligations:
+        path: obligations
+      clauses:
+        path: clauses
+      summary:
+        path: summary

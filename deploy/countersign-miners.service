@@ -1,0 +1,24 @@
+[Unit]
+Description=Countersign Telegraph V2 Miners Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=countersign
+Group=countersign
+WorkingDirectory=/opt/countersign-miners
+Environment=NODE_ENV=production
+Environment=MINERS_HOST=127.0.0.1
+Environment=MINERS_PORT=4403
+Environment=MINERS_DATA_DIR=/var/lib/countersign-miners
+ExecStart=/usr/bin/npm run start
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/countersign-miners
+
+[Install]
+WantedBy=multi-user.target

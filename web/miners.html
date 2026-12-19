@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Countersign Miners | Telegraph Protocol V2</title>
+  <meta name="description" content="Independent, deterministic Telegraph Protocol V2 Miners for corporate registry lookup, EU VIES VAT, multi-jurisdiction sanctions screening, and three-way procurement reconciliation.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235ab9fc' stroke-width='2'%3E%3Crect width='24' height='24' rx='4' fill='%230a0d14' stroke='none'/%3E%3Cpath d='M4 7h16M4 12h10M4 17h16' stroke-linecap='square'/%3E%3Ccircle cx='19' cy='12' r='2.2' fill='%235ab9fc' stroke='none'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/miners/miners.css">
+</head>
+<body>
+  <a class="skip" href="#workbench">Skip to miner workbench</a>
+
+  <header class="bar">
+    <a class="brand" href="/">
+      <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M4 7h16M4 12h10M4 17h16" stroke-linecap="square"/>
+        <circle cx="19" cy="12" r="2.2" fill="currentColor" stroke="none"/>
+      </svg>
+      <span>Countersign <span class="brand-sub">Miners</span></span>
+    </a>
+
+    <nav class="bar-nav" aria-label="Primary navigation">
+      <a class="bar-link" href="/app.html">Agent UI</a>
+      <a class="bar-link" href="/procurement.html">Procurement Demo</a>
+      <a class="bar-link" href="https://github.com/ANThonyRix/countersign-miners" target="_blank" rel="noopener">GitHub</a>
+      <span class="status-chip" id="service-status" role="status" aria-live="polite">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="service-status-text">Checking service</span>
+      </span>
+    </nav>
+  </header>
+
+  <main id="workbench" class="page">
+    <section class="intro" aria-labelledby="page-title">
+      <div class="intro-copy">
+        <h1 id="page-title">Countersign Miners for Telegraph V2</h1>
+        <p class="lead">
+          Independent, primary-source intelligence providers for Mission 16 (Business &amp; Commerce), Mission 08 (Commodities), and Mission 04 (Legal). Zero generic LLM wrappers: every endpoint queries official public registers, government sanctions lists, or deterministic reconciliation math with strict Telegraph V2 <code>intent_mapping</code>.
+        </p>
+      </div>
+      <dl class="telemetry" aria-label="Live service telemetry">
+        <div>
+          <dt>Wave 1 Miners</dt>
+          <dd id="stat-miners" class="mono">3</dd>
+        </div>
+        <div>
+          <dt>Canonical Intents</dt>
+          <dd id="stat-intents" class="mono">5</dd>
+        </div>
+        <div>
+          <dt>Sanctions Index</dt>
+          <dd id="stat-sanctions" class="mono">Loading</dd>
+        </div>
+        <div>
+          <dt>Network</dt>
+          <dd class="mono">Sepolia V2</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="workbench" aria-label="Live Miner Workbench">
+      <aside class="rail" aria-label="Registered Miners">
+        <div class="section-head">
+          <h2>Hosted Miners</h2>
+          <span class="meta-note">Select a provider to inspect YAML &amp; test live</span>
+        </div>
+        <div class="miner-list" id="miner-list" role="tablist" aria-label="Hosted Telegraph Miners">
+          <!-- Populated by miners.js -->
+        </div>
+      </aside>
+
+      <section class="stage" id="inspector" role="tabpanel" aria-live="polite">
+        <div class="stage-head">
+          <div>
+            <h2 id="active-name">Countersign Multi-Register Corporate &amp; VAT Verifier</h2>
+            <p id="active-desc" class="stage-desc"></p>
+          </div>
+          <div class="yaml-bar">
+            <a id="active-yaml-link" class="btn btn-ghost" href="/miners/countersign-registry.yaml" target="_blank" rel="noopener">Open YAML</a>
+            <button type="button" id="copy-sha-btn" class="btn btn-ghost">Copy SHA-256</button>
+          </div>
+        </div>
+
+        <dl class="contract-strip">
+          <div>
+            <dt>Slug</dt>
+            <dd id="active-slug" class="mono">—</dd>
+          </div>
+          <div>
+            <dt>Canonical Intents</dt>
+            <dd id="active-intents" class="mono">—</dd>
+          </div>
+          <div>
+            <dt>YAML SHA-256</dt>
+            <dd id="active-sha" class="mono hash-cell">—</dd>
+          </div>
+        </dl>
+
+        <div class="endpoint-tabs" id="endpoint-tabs" role="tablist" aria-label="Miner endpoints"></div>
+
+        <form id="tester-form" class="tester-form" novalidate>
+          <div class="presets-row">
+            <span class="presets-label">Presets</span>
+            <div id="preset-buttons" class="preset-buttons"></div>
+          </div>
+          <div id="form-fields" class="form-fields"></div>
+          <div class="form-actions">
+            <button type="submit" id="run-btn" class="btn btn-primary">Run live query</button>
+            <button type="button" id="copy-curl-btn" class="btn btn-ghost">Copy curl</button>
+            <span id="run-meta" class="run-meta mono"></span>
+          </div>
+        </form>
+
+        <div class="output-panel" id="output-panel">
+          <div class="output-bar">
+            <span id="output-verdict" class="verdict-pill">Ready</span>
+            <span id="output-summary" class="output-summary">Run a live request or choose a preset to verify actual output against upstream sources.</span>
+          </div>
+          <pre id="output-json" class="output-json"><code>// Live JSON response matching Telegraph V2 intent_mapping will appear here.</code></pre>
+        </div>
+      </section>
+    </section>
+
+    <section class="evidence" aria-labelledby="evidence-title">
+      <div class="section-head">
+        <h2 id="evidence-title">Telegraph MCP Baseline Evidence (Epoch 227)</h2>
+        <span class="meta-note">3 paid asks via <code>@telegraphprotocol/telegraph-protocol-mcp</code> · $0.03 total · 2026-12-19 UTC</span>
+      </div>
+      <p class="evidence-lead">
+        Before building Wave 1, we benchmarked live Mission 16 queries through Telegraph MCP and recorded three concrete intelligence gaps that Countersign Miners directly resolve.
+      </p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Intent</th>
+              <th>Baseline Miner</th>
+              <th>Signal &amp; Receipt</th>
+              <th>Observed Gap</th>
+              <th>Countersign Fix</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="mono">CORPORATE_REGISTRY_LOOKUP_GENERAL</td>
+              <td>TxLens (id 6121)</td>
+              <td class="mono hash-col">
+                sig <code>0x4891ec…75d7e</code><br>
+                rcpt <code>0xafc2b3…cea6a</code>
+              </td>
+              <td>Single-source GLEIF lookup only; no parent ownership links or EU VIES / UK Companies House corroboration.</td>
+              <td><code>countersign-registry</code> queries GLEIF + parent chain + UK Companies House + SEC EDGAR + EU VIES VAT.</td>
+            </tr>
+            <tr>
+              <td class="mono">SANCTIONS_SCREENING_MATCH_GENERAL</td>
+              <td>TxLens (id 6121)</td>
+              <td class="mono hash-col">
+                sig <code>0x3af634…00795</code><br>
+                rcpt <code>0x631c7c…75b36</code>
+              </td>
+              <td>Screened OFAC SDN only despite explicit OFAC/EU/UN/UK request; truncated remarks mid-word.</td>
+              <td><code>countersign-sanctions</code> screens 27,000+ official records across OFAC SDN + UK FCDO + UN SC (+ EU FSF parser) in ~1–2 ms with Cyrillic transliteration.</td>
+            </tr>
+            <tr>
+              <td class="mono">INVOICE_LEDGER_RECONCILE_GENERAL</td>
+              <td>PREFLIGHT (id 6255)</td>
+              <td class="mono hash-col">
+                sig <code>0xf3fc6d…cdef1</code><br>
+                rcpt <code>0x254122…9a00e</code>
+              </td>
+              <td>LLM wrapper (<code>gemini-3.5-flash-lite</code>) reported <code>-350</code> and missed 20 damaged GRN units (<code>$276</code>).</td>
+              <td><code>countersign-reconcile</code> computes deterministic three-way math: exact <code>$626.00</code> overbilling (<code>$350</code> price + <code>$276</code> GRN).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>Countersign Miners · MIT License · Hosted at <code>countersign.ink</code></span>
+    <span class="mono">Authoritative public datasets only · No private keys in browser</span>
+  </footer>
+
+  <script type="module" src="/miners/miners.js"></script>
+</body>
+</html>

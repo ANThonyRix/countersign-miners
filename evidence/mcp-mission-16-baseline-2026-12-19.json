@@ -1,0 +1,80 @@
+{
+  "recorded_at": "2026-12-19T14:06:35Z",
+  "campaign": "Telegraph Hackathon Season II · Part 2",
+  "mission": "Mission 16 — Business & Commerce (#266)",
+  "client": {
+    "app": "Antigravity",
+    "mcp_server": "@telegraphprotocol/telegraph-protocol-mcp@latest",
+    "auth_mode": "Anjoman API key (countersign_miner)",
+    "payment_rail": "escrow",
+    "network": "telegraph (Sepolia devnode)",
+    "limits": {
+      "max_ask_usd": 0.25,
+      "daily_limit_usd": 2.0
+    }
+  },
+  "total_cost_usd": 0.03,
+  "epoch_id": 227,
+  "requests": [
+    {
+      "id": "m16-mcp-01-registry",
+      "intent": "CORPORATE_REGISTRY_LOOKUP_GENERAL",
+      "params": {
+        "company": "Schaeffler AG",
+        "jurisdiction": "Germany"
+      },
+      "question": "Look up the official corporate registry record for Schaeffler AG in Germany, including LEI or registration number, incorporation status, registered address, and incorporation date.",
+      "miner": "TxLens (id 6121)",
+      "cost_usd": 0.01,
+      "signal_hash": "0x4891ec2088753f92c4c95dc6fece4c25d98a96bfb1d97efe983334e6ce575d7e",
+      "receipt_hash": "0xafc2b367e55c41139fe4e1a165afdf376c784b1af8139d625bccb916b3acea6a",
+      "answer": {
+        "legal_name": "Schaeffler AG",
+        "registration_id": "549300Q7E782X7GC1P43",
+        "active": true,
+        "jurisdiction": "DE",
+        "registered_address": "Industriestr. 1 - 3, Herzogenaurach, DE-BY, 91074, DE",
+        "incorporated": "2014-10-23"
+      },
+      "observed_gap": "Single-source GLEIF lookup only (no cross-check with UK Companies House, SEC EDGAR, or EU VIES VAT, and no parent/ultimate-parent ownership chain)."
+    },
+    {
+      "id": "m16-mcp-02-sanctions",
+      "intent": "SANCTIONS_SCREENING_MATCH_GENERAL",
+      "params": {
+        "name": "Rosoboronexport"
+      },
+      "question": "Screen the entity 'Rosoboronexport' against OFAC SDN, EU, UN, and UK sanctions lists and report exact matches, programs, lists checked, and match confidence.",
+      "miner": "TxLens (id 6121)",
+      "cost_usd": 0.01,
+      "signal_hash": "0x3af6340d1adc91368346ff88eb3d9223b274ec0be004e79389834959b6400795",
+      "receipt_hash": "0x631c7c31eb46e1729cc21e04e8635117e320261d7b62781bfb7b7ca176d75b36",
+      "answer": {
+        "name": "Rosoboronexport",
+        "matched": true,
+        "lists": ["OFAC SDN"],
+        "match_score": 1
+      },
+      "observed_gap": "Prompt explicitly requested OFAC SDN, EU, UN, and UK lists, but the miner screened only OFAC SDN (omitting EU Financial Sanctions, UK OFSI, and UN Security Council lists), left raw bracket artifacts in the program string, and truncated remarks mid-word ('For more infor')."
+    },
+    {
+      "id": "m16-mcp-03-reconcile",
+      "intent": "INVOICE_LEDGER_RECONCILE_GENERAL",
+      "params": {
+        "invoice": "INV-2026-4410: 500x SKF 6205-2RS bearings @ $14.50 = $7,250.00 + $450.00 freight = $7,700.00 USD, Net 30",
+        "ledger": "PO-2026-1102: 500x SKF 6205-2RS bearings @ $13.80 = $6,900.00 + $450.00 freight = $7,350.00 USD; GRN-2026-889: 480 units received intact, 20 damaged"
+      },
+      "question": "Perform a three-way match between invoice INV-2026-4410, purchase order PO-2026-1102, and goods receipt GRN-2026-889, calculate the exact dollar discrepancy on unit price and damaged quantity, and explain whether payment should be reconciled or held.",
+      "miner": "PREFLIGHT Infrastructure Signals (id 6255)",
+      "cost_usd": 0.01,
+      "signal_hash": "0xf3fc6d3cc09ee3e22c2a340eb51036838a4f15dfa20d2dd733f7d0354cfcdef1",
+      "receipt_hash": "0x2541228f4c85a9a18cef6ff14e7a832913830200ddd0f0d8701f906b3d49a00e",
+      "answer": {
+        "reconciled": false,
+        "discrepancy": -350,
+        "explanation": "Invoice INV-2026-4410 totals $7,700.00 USD ($7,250.00 subtotal + $450.00 freight) for 500 bearings at $14.50 each. Ledger PO-2026-1102 totals $7,350.00 USD ($6,900.00 subtotal + $450.00 freight) for 500 bearings at $13.80 each. Furthermore, GRN-2026-889 shows only 480 units received intact with 20 damaged. Mismatches found: unit price differs by -0.70 ($13.80 vs $14.50), subtotal differs by -350.00 ($6,900.00 vs $7,250.00), and total differs by -350.00 ($7,350.00 vs $7,700.00). Ledger amount ($7,350.00) minus invoice amount ($7,700.00) gives a discrepancy of -350.00."
+      },
+      "observed_gap": "LLM wrapper (gemini-3.5-flash-lite, confidence 0.7) computed only the 2-way PO price variance ($350.00) and omitted the GRN damaged/short-receipt quantity variance (20 units x $13.80 = $276.00). True 3-way payable for 480 intact units at PO price ($6,624.00 + $450.00 freight = $7,074.00) leaves a total overbilling discrepancy of $626.00."
+    }
+  ]
+}

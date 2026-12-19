@@ -1,0 +1,13 @@
+# Add these handle blocks inside `countersign.ink { ... }` BEFORE `reverse_proxy 127.0.0.1:4402`:
+#
+#     handle /miners.html {
+#         reverse_proxy 127.0.0.1:4403
+#     }
+#
+#     handle /miners/* {
+#         reverse_proxy 127.0.0.1:4403
+#     }
+#
+#     handle /api/miners/* {
+#         reverse_proxy 127.0.0.1:4403
+#     }

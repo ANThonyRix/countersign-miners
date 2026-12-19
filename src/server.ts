@@ -1,0 +1,264 @@
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { corporateRegistryLookup, verifyVendor } from "./miners/registry.ts";
+import { SanctionsScreener, syncOfficialSanctions } from "./miners/sanctions.ts";
+import { auditContractObligations, reconcileInvoiceAndLedger } from "./miners/reconcile.ts";
+import { validateMinerYaml } from "./scripts/yaml-hash.ts";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const YAML_DIR = path.join(ROOT, "yamls");
+const WEB_DIR = path.join(ROOT, "web");
+const DATA_DIR = process.env.MINERS_DATA_DIR ? path.resolve(process.env.MINERS_DATA_DIR) : path.join(ROOT, "data");
+const SANCTIONS_FILE = path.join(DATA_DIR, "sanctions-index.json");
+const PORT = Number(process.env.MINERS_PORT ?? process.env.PORT ?? 4403);
+const HOST = process.env.MINERS_HOST ?? "127.0.0.1";
+const MAX_BODY_BYTES = 256 * 1024;
+
+const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type",
+};
+
+export interface MinerServerRuntime {
+  screener: SanctionsScreener;
+  startedAt: string;
+  requestCount: number;
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, {
+    ...SECURITY_HEADERS,
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+  });
+  res.end(JSON.stringify(body));
+}
+
+async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  let total = 0;
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    const buf = chunk as Buffer;
+    total += buf.length;
+    if (total > MAX_BODY_BYTES) {
+      throw Object.assign(new Error(`Request body exceeds ${MAX_BODY_BYTES} bytes`), { status: 413 });
+    }
+    chunks.push(buf);
+  }
+  const raw = Buffer.concat(chunks).toString("utf8").trim();
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw Object.assign(new Error("Request JSON body must be an object"), { status: 400 });
+    }
+    return parsed as Record<string, unknown>;
+  } catch (err) {
+    if ((err as { status?: number }).status) throw err;
+    throw Object.assign(new Error("Invalid JSON body"), { status: 400 });
+  }
+}
+
+function paramStr(url: URL, body: Record<string, unknown>, ...names: string[]): string {
+  for (const n of names) {
+    const bv = body[n];
+    if (typeof bv === "string" && bv.trim()) return bv.trim();
+    if (bv !== undefined && bv !== null && typeof bv === "object") return JSON.stringify(bv);
+    const qv = url.searchParams.get(n);
+    if (qv && qv.trim()) return qv.trim();
+  }
+  return "";
+}
+
+export function createMinerServer(screener = SanctionsScreener.fromFile(SANCTIONS_FILE)) {
+  const runtime: MinerServerRuntime = {
+    screener,
+    startedAt: new Date().toISOString(),
+    requestCount: 0,
+  };
+
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    const p = url.pathname;
+    const method = req.method ?? "GET";
+
+    if (method === "OPTIONS") {
+      res.writeHead(204, SECURITY_HEADERS);
+      return res.end();
+    }
+
+    try {
+      // Health check
+      if ((method === "GET" || method === "HEAD") && (p === "/healthz" || p === "/api/miners/healthz")) {
+        const body = {
+          ok: true,
+          service: "countersign-miners",
+          started_at: runtime.startedAt,
+          requests_served: runtime.requestCount,
+          sanctions_index: runtime.screener.stats(),
+        };
+        if (method === "HEAD") {
+          res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "application/json" });
+          return res.end();
+        }
+        return sendJson(res, 200, body);
+      }
+
+      // Public catalog of hosted miners with YAML SHA-256 and health metadata
+      if (method === "GET" && p === "/api/miners/catalog") {
+        const files = existsSync(YAML_DIR) ? readdirSync(YAML_DIR).filter((f) => f.endsWith(".yaml")).sort() : [];
+        const miners = files.map((f) => validateMinerYaml(path.join(YAML_DIR, f)));
+        return sendJson(res, 200, {
+          ok: true,
+          started_at: runtime.startedAt,
+          sanctions_index: runtime.screener.stats(),
+          miners,
+        });
+      }
+
+      // Serve the public Miners workbench UI at /miners.html, /miners/, and /
+      if ((method === "GET" || method === "HEAD") && (p === "/" || p === "/miners" || p === "/miners/" || p === "/miners.html")) {
+        const htmlFile = path.join(WEB_DIR, "miners.html");
+        const bytes = readFileSync(htmlFile);
+        res.writeHead(200, {
+          ...SECURITY_HEADERS,
+          "content-type": "text/html; charset=utf-8",
+          "content-length": bytes.length,
+          "cache-control": "no-cache",
+        });
+        return method === "HEAD" ? res.end() : res.end(bytes);
+      }
+
+      if ((method === "GET" || method === "HEAD") && (p === "/miners/miners.css" || p === "/miners/miners.js")) {
+        const assetName = path.basename(p);
+        const assetFile = path.join(WEB_DIR, assetName);
+        const bytes = readFileSync(assetFile);
+        const contentType = assetName.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8";
+        res.writeHead(200, {
+          ...SECURITY_HEADERS,
+          "content-type": contentType,
+          "content-length": bytes.length,
+          "cache-control": "no-cache",
+        });
+        return method === "HEAD" ? res.end() : res.end(bytes);
+      }
+
+      // Serve raw YAML bytes at /miners/<slug>.yaml (exact bytes hashed on-chain)
+      const yamlMatch = p.match(/^\/miners\/([a-z0-9-]+)\.yaml$/);
+      if ((method === "GET" || method === "HEAD") && yamlMatch) {
+        const file = path.join(YAML_DIR, `${yamlMatch[1]}.yaml`);
+        if (!existsSync(file)) {
+          res.writeHead(404, { ...SECURITY_HEADERS, "content-type": "text/plain" });
+          return res.end("miner yaml not found");
+        }
+        const bytes = readFileSync(file);
+        res.writeHead(200, {
+          ...SECURITY_HEADERS,
+          "content-type": "text/yaml; charset=utf-8",
+          "content-length": bytes.length,
+          "cache-control": "public, max-age=60",
+        });
+        return method === "HEAD" ? res.end() : res.end(bytes);
+      }
+
+      // ── Miner 1: countersign-registry ──────────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-registry/lookup") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const company = paramStr(url, body, "company", "name", "entity", "query");
+        const jurisdiction = paramStr(url, body, "jurisdiction", "country");
+        if (!company) return sendJson(res, 400, { error: "Missing required parameter: company" });
+        const result = await corporateRegistryLookup(company, jurisdiction || undefined);
+        return sendJson(res, 200, result);
+      }
+
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-registry/vendor-verify") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const vendor = paramStr(url, body, "vendor", "company", "name");
+        const vatNumber = paramStr(url, body, "vat_number", "vat", "tax_id");
+        if (!vendor || !vatNumber) {
+          return sendJson(res, 400, { error: "Missing required parameters: vendor and vat_number" });
+        }
+        const result = await verifyVendor(vendor, vatNumber);
+        return sendJson(res, 200, result);
+      }
+
+      // ── Miner 2: countersign-sanctions ─────────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-sanctions/screen") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const name = paramStr(url, body, "name", "entity", "company", "query");
+        if (!name) return sendJson(res, 400, { error: "Missing required parameter: name" });
+        if (!runtime.screener.isReady()) {
+          return sendJson(res, 503, { error: "Official sanctions index is syncing; retry shortly." });
+        }
+        const result = runtime.screener.screen(name);
+        return sendJson(res, 200, result);
+      }
+
+      // ── Miner 3: countersign-reconcile ─────────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-reconcile/three-way") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const invoice = paramStr(url, body, "invoice", "invoice_text");
+        const ledger = paramStr(url, body, "ledger", "po", "purchase_order");
+        if (!invoice || !ledger) {
+          return sendJson(res, 400, { error: "Missing required parameters: invoice and ledger" });
+        }
+        const result = reconcileInvoiceAndLedger(invoice, ledger);
+        return sendJson(res, 200, result);
+      }
+
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-reconcile/contract-audit") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const contract = paramStr(url, body, "contract", "text", "clauses");
+        const asOf = paramStr(url, body, "as_of");
+        if (!contract) return sendJson(res, 400, { error: "Missing required parameter: contract" });
+        const result = auditContractObligations(contract, asOf || undefined);
+        return sendJson(res, 200, result);
+      }
+
+      return sendJson(res, 404, { error: "not found" });
+    } catch (err) {
+      const status = (err as { status?: number }).status ?? 500;
+      return sendJson(res, status, { error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  return { server, runtime };
+}
+
+async function ensureSanctionsIndex(screener: SanctionsScreener): Promise<void> {
+  if (screener.isReady()) return;
+  try {
+    const data = await syncOfficialSanctions(SANCTIONS_FILE);
+    screener.loadData(data);
+    console.log(`[countersign-miners] synced ${data.entries.length} official sanctions records`);
+  } catch (err) {
+    console.error(`[countersign-miners] initial sanctions sync failed:`, err);
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const screener = SanctionsScreener.fromFile(SANCTIONS_FILE);
+  const { server } = createMinerServer(screener);
+
+  server.listen(PORT, HOST, () => {
+    console.log(`Countersign Miners listening on http://${HOST}:${PORT}`);
+    console.log(`Sanctions index ready: ${screener.isReady()} (${screener.stats().total_records} records)`);
+    void ensureSanctionsIndex(screener);
+    // Refresh official government sanctions lists every 24 hours.
+    setInterval(() => {
+      syncOfficialSanctions(SANCTIONS_FILE)
+        .then((data) => screener.loadData(data))
+        .catch((err) => console.error("[countersign-miners] periodic sanctions refresh failed:", err));
+    }, 24 * 60 * 60 * 1000).unref();
+  });
+}

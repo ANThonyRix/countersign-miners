@@ -1,0 +1,128 @@
+version: "1"
+kind: miner
+slug: countersign-registry
+protocol: generic
+name: Countersign Multi-Register Corporate & VAT Verifier
+description: >
+  Authoritative multi-register corporate identity and EU VAT verification
+  combining GLEIF Global LEI (with direct and ultimate parent relationships),
+  UK Companies House public records, US SEC EDGAR filings, and the official
+  European Commission VIES VAT REST API.
+base_url: https://countersign.ink
+
+docs:
+  website: https://countersign.ink/miners.html
+  documentation: https://github.com/ANThonyRix/countersign-miners#countersign-registry
+  repository: https://github.com/ANThonyRix/countersign-miners
+
+auth:
+  type: none
+
+rate_limit_per_sec: 5
+cache_ttl_sec: 300
+circuit_threshold: 5
+circuit_cooldown_seconds: 30
+
+endpoints:
+  - path: /lookup
+    external_path: /api/miners/countersign-registry/lookup
+    method: GET
+    description: >
+      Look up a company's official registration record across GLEIF Global LEI,
+      UK Companies House, and US SEC EDGAR. Returns legal name, registration ID,
+      active status, jurisdiction, registered address, incorporation date,
+      parent ownership links, and disambiguation caveats.
+    intents:
+      - CORPORATE_REGISTRY_LOOKUP_GENERAL
+    params:
+      query:
+        required:
+          - name: company
+            type: string
+            intents: ["*"]
+            description: Company legal name, 20-character LEI, or 8-character UK Companies House number.
+            example: Schaeffler AG
+        optional:
+          - name: jurisdiction
+            type: string
+            intents: ["*"]
+            description: Country name or ISO 3166-1 alpha-2 code (e.g. Germany, DE, UK, GB, US).
+            example: Germany
+
+  - path: /vendor-verify
+    external_path: /api/miners/countersign-registry/vendor-verify
+    method: GET
+    description: >
+      Verify a supplier before onboarding or payment by validating its EU VAT
+      number live against the European Commission VIES REST API and
+      corroborating its active corporate registration across GLEIF, UK Companies
+      House, and SEC EDGAR.
+    intents:
+      - VENDOR_VERIFY_GENERAL
+    params:
+      query:
+        required:
+          - name: vendor
+            type: string
+            intents: ["*"]
+            description: Supplier or vendor legal name.
+            example: Schaeffler AG
+          - name: vat_number
+            type: string
+            intents: ["*"]
+            description: VAT or tax identifier including 2-letter country prefix (e.g. DE132507686).
+            example: DE132507686
+
+semantics:
+  signal_mapping:
+    label_field: summary
+    confidence_field: confidence
+    reason_field: summary
+  supported_intents:
+    - CORPORATE_REGISTRY_LOOKUP_GENERAL
+    - VENDOR_VERIFY_GENERAL
+
+intent_mapping:
+  CORPORATE_REGISTRY_LOOKUP_GENERAL:
+    endpoint: /lookup
+    input:
+      company:
+        from: company
+        how: "Legal company name, LEI, or national company number."
+      jurisdiction:
+        from: jurisdiction
+        how: "Country name or 2-letter ISO country code."
+    output:
+      legal_name:
+        path: legal_name
+      registration_id:
+        path: registration_id
+      active:
+        path: active
+      jurisdiction:
+        path: jurisdiction
+      registered_address:
+        path: registered_address
+      incorporated:
+        path: incorporated
+
+  VENDOR_VERIFY_GENERAL:
+    endpoint: /vendor-verify
+    input:
+      vendor:
+        from: vendor
+        how: "Vendor or supplier legal name."
+      vat_number:
+        from: vat_number
+        how: "VAT identifier with 2-letter country prefix, no spaces."
+    output:
+      vendor:
+        path: vendor
+      vat_number:
+        path: vat_number
+      valid:
+        path: valid
+      registered_name:
+        path: registered_name
+      registered_address:
+        path: registered_address

@@ -1,0 +1,28 @@
+{
+  "name": "countersign-miners",
+  "version": "0.1.0",
+  "description": "Independent, authoritative Telegraph Protocol V2 Miners for Business & Commerce, Sanctions, Procurement Reconciliation, Maritime, FX, and Network Security.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20.18"
+  },
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "dev": "tsx --watch src/server.ts",
+    "sync:sanctions": "tsx src/scripts/sync-sanctions.ts",
+    "yaml:hash": "tsx src/scripts/yaml-hash.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --import tsx --test test/*.test.ts"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "js-yaml": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^22.15.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.8.3"
+  }
+}
