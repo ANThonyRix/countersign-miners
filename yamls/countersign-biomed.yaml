@@ -1,0 +1,71 @@
+version: "1"
+kind: miner
+slug: countersign-biomed
+protocol: generic
+name: Countersign Biomedical & Scientific Literature Search Provider
+description: >
+  Peer-reviewed scholarly and clinical evidence retrieval backed by Europe PMC
+  (PubMed/PMC), OpenAlex (250M+ cross-discipline scientific works), and
+  ClinicalTrials.gov API v2. Returns verified paper titles, DOIs, citation
+  counts, total match counts, and clinical trial identifiers.
+base_url: https://countersign.ink
+
+docs:
+  website: https://countersign.ink/miners.html
+  documentation: https://github.com/ANThonyRix/countersign-miners#countersign-biomed
+  repository: https://github.com/ANThonyRix/countersign-miners
+
+auth:
+  type: none
+
+rate_limit_per_sec: 5
+cache_ttl_sec: 300
+circuit_threshold: 5
+circuit_cooldown_seconds: 30
+
+endpoints:
+  - path: /search
+    external_path: /api/miners/countersign-biomed/search
+    method: GET
+    description: >
+      Search peer-reviewed biomedical, life-science, and engineering literature
+      across Europe PMC, OpenAlex, and ClinicalTrials.gov v2. Returns aligned
+      paper titles, DOIs, total match count, an 80-char brief, and a structured
+      evidence summary.
+    intents:
+      - ACADEMIC_SEARCH_GENERAL
+    params:
+      query:
+        required:
+          - name: query
+            type: string
+            intents: ["*"]
+            description: Scientific, biomedical, or academic literature topic to search for.
+            example: CRISPR gene editing
+
+semantics:
+  signal_mapping:
+    label_field: answer
+    confidence_field: confidence
+    reason_field: answer
+  supported_intents:
+    - ACADEMIC_SEARCH_GENERAL
+
+intent_mapping:
+  ACADEMIC_SEARCH_GENERAL:
+    endpoint: /search
+    input:
+      query:
+        from: query
+        how: "Scholarly topic, biomedical condition, intervention, or keywords to search papers for."
+    output:
+      answer:
+        path: answer
+      paper_titles:
+        path: paper_titles
+      dois:
+        path: dois
+      total_matches:
+        path: total_matches
+      brief:
+        path: brief

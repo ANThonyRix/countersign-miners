@@ -1,0 +1,79 @@
+version: "1"
+kind: miner
+slug: countersign-macro
+protocol: generic
+name: Countersign World Bank Macroeconomic Indicator Provider
+description: >
+  Official macroeconomic statistics backed directly by the World Bank Open Data
+  API v2 (unemployment rate SL.UEM.TOTL.ZS, CPI inflation FP.CPI.TOTL.ZG, GDP
+  growth NY.GDP.MKTP.KD.ZG, GDP current USD, and real interest rate) with exact
+  observation year and official provenance.
+base_url: https://countersign.ink
+
+docs:
+  website: https://countersign.ink/miners.html
+  documentation: https://github.com/ANThonyRix/countersign-miners#countersign-macro
+  repository: https://github.com/ANThonyRix/countersign-miners
+
+auth:
+  type: none
+
+rate_limit_per_sec: 10
+cache_ttl_sec: 600
+circuit_threshold: 5
+circuit_cooldown_seconds: 30
+
+endpoints:
+  - path: /indicator
+    external_path: /api/miners/countersign-macro/indicator
+    method: GET
+    description: >
+      Look up an official World Bank macroeconomic statistic (such as
+      unemployment rate SL.UEM.TOTL.ZS, CPI inflation, or GDP growth) for a
+      named country and optional year.
+    intents:
+      - MACRO_ECONOMIC_INDICATOR_GENERAL
+    params:
+      query:
+        required:
+          - name: indicator
+            type: string
+            intents: ["*"]
+            description: Macroeconomic indicator name (e.g. unemployment rate, cpi inflation, gdp growth).
+            example: unemployment rate
+          - name: country
+            type: string
+            intents: ["*"]
+            description: Country name or ISO-2/ISO-3 code (e.g. USA, Germany, Japan, United Kingdom).
+            example: USA
+        optional:
+          - name: year
+            type: integer
+            intents: ["*"]
+            description: Optional 4-digit calendar year; omit for the latest published observation.
+            example: 2024
+
+semantics:
+  signal_mapping:
+    label_field: answer
+    confidence_field: confidence
+    reason_field: answer
+  supported_intents:
+    - MACRO_ECONOMIC_INDICATOR_GENERAL
+
+intent_mapping:
+  MACRO_ECONOMIC_INDICATOR_GENERAL:
+    endpoint: /indicator
+    input:
+      indicator:
+        from: indicator
+        how: "Macroeconomic indicator name, e.g. unemployment rate."
+      country:
+        from: country
+        how: "Country name or ISO-2/ISO-3 code."
+      year:
+        from: year
+        how: "Optional 4-digit year integer; omit for latest published value."
+    output:
+      rate_pct:
+        path: rate_pct

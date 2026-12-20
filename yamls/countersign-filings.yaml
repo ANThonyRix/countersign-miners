@@ -1,0 +1,77 @@
+version: "1"
+kind: miner
+slug: countersign-filings
+protocol: generic
+name: Countersign SEC EDGAR & US FDA Regulatory Filing Monitor
+description: >
+  Official statutory filing and product-regulation monitor backed by US SEC
+  EDGAR Submissions API (10-K, 10-Q, 8-K, 20-F, DEF 14A with exact accession
+  numbers and filing dates) and US OpenFDA Drug Labeling and Enforcement APIs.
+base_url: https://countersign.ink
+
+docs:
+  website: https://countersign.ink/miners.html
+  documentation: https://github.com/ANThonyRix/countersign-miners#countersign-filings
+  repository: https://github.com/ANThonyRix/countersign-miners
+
+auth:
+  type: none
+
+rate_limit_per_sec: 5
+cache_ttl_sec: 300
+circuit_threshold: 5
+circuit_cooldown_seconds: 30
+
+endpoints:
+  - path: /monitor
+    external_path: /api/miners/countersign-filings/monitor
+    method: GET
+    description: >
+      Retrieve official regulatory filings for a public company, ticker, or
+      FDA-regulated medicine/product over a specified period from US SEC EDGAR
+      and US OpenFDA, returning filing count, titles newest-first, and direct
+      canonical URLs.
+    intents:
+      - REGULATORY_FILING_MONITOR_GENERAL
+    params:
+      query:
+        required:
+          - name: entity
+            type: string
+            intents: ["*"]
+            description: Issuer name, stock ticker (e.g. TSLA, AAPL, PFE), or medicine/product name.
+            example: Tesla
+        optional:
+          - name: period
+            type: string
+            intents: ["*"]
+            description: Time window to search (e.g. last 12 months, last 90 days, 2026).
+            example: last 12 months
+
+semantics:
+  signal_mapping:
+    label_field: answer
+    confidence_field: confidence
+    reason_field: answer
+  supported_intents:
+    - REGULATORY_FILING_MONITOR_GENERAL
+
+intent_mapping:
+  REGULATORY_FILING_MONITOR_GENERAL:
+    endpoint: /monitor
+    input:
+      entity:
+        from: entity
+        how: "Issuer legal name, ticker symbol, or regulated product/drug name."
+      period:
+        from: period
+        how: "Lookback window or year (e.g. last 12 months, last 90 days, 2026)."
+    output:
+      entity:
+        path: entity
+      filing_count:
+        path: filing_count
+      filings:
+        path: filings
+      urls:
+        path: urls

@@ -1,0 +1,107 @@
+version: "1"
+kind: miner
+slug: countersign-dns
+protocol: generic
+name: Countersign Authoritative DNS & Email Security Auditor
+description: >
+  Live dual-resolver DNS-over-HTTPS verification (Cloudflare 1.1.1.1 and Google
+  8.8.8.8) for authoritative DNS record existence (A, AAAA, CNAME, MX, NS, TXT,
+  SOA, CAA, SRV, PTR) and mail authentication posture (DNS NOERROR status, MX,
+  SPF, and DMARC policy enforcement).
+base_url: https://countersign.ink
+
+docs:
+  website: https://countersign.ink/miners.html
+  documentation: https://github.com/ANThonyRix/countersign-miners#countersign-dns
+  repository: https://github.com/ANThonyRix/countersign-miners
+
+auth:
+  type: none
+
+rate_limit_per_sec: 10
+cache_ttl_sec: 60
+circuit_threshold: 5
+circuit_cooldown_seconds: 30
+
+endpoints:
+  - path: /lookup
+    external_path: /api/miners/countersign-dns/lookup
+    method: GET
+    description: >
+      Resolve authoritative DNS records for a domain across Cloudflare DoH and
+      Google Public DNS DoH, returning exact has_record boolean, DNS RCODE
+      status, TTLs, and cross-resolver agreement.
+    intents:
+      - DNS_RECORD_LOOKUP_GENERAL
+    params:
+      query:
+        required:
+          - name: name
+            type: string
+            intents: ["*"]
+            description: Domain name to resolve (e.g. countersign.ink, example.com).
+            example: countersign.ink
+          - name: record_type
+            type: string
+            intents: ["*"]
+            description: DNS record type (A, AAAA, CNAME, MX, NS, TXT, SOA, CAA, SRV, PTR).
+            example: A
+
+  - path: /email-security
+    external_path: /api/miners/countersign-dns/email-security
+    method: GET
+    description: >
+      Verify DNS mail lookup status (lookup_ok true iff DNS Status 0 NOERROR)
+      and audit live MX, SPF (v=spf1), and DMARC (_dmarc TXT) authentication
+      records for a domain across Cloudflare and Google DoH.
+    intents:
+      - EMAIL_SECURITY_GENERAL
+    params:
+      query:
+        required:
+          - name: domain
+            type: string
+            intents: ["*"]
+            description: Email domain to audit (e.g. github.com, countersign.ink).
+            example: github.com
+          - name: record_type
+            type: string
+            intents: ["*"]
+            description: DNS record type to query (e.g. MX or TXT).
+            example: MX
+
+semantics:
+  signal_mapping:
+    label_field: answer
+    confidence_field: confidence
+    reason_field: answer
+  supported_intents:
+    - DNS_RECORD_LOOKUP_GENERAL
+    - EMAIL_SECURITY_GENERAL
+
+intent_mapping:
+  DNS_RECORD_LOOKUP_GENERAL:
+    endpoint: /lookup
+    input:
+      name:
+        from: name
+        how: "Domain name without scheme or path."
+      record_type:
+        from: record_type
+        how: "Uppercase DNS record type (A, AAAA, CNAME, MX, NS, TXT, SOA, CAA, SRV, PTR)."
+    output:
+      has_record:
+        path: has_record
+
+  EMAIL_SECURITY_GENERAL:
+    endpoint: /email-security
+    input:
+      domain:
+        from: domain
+        how: "Email domain name without @ or scheme."
+      record_type:
+        from: record_type
+        how: "DNS record type to query (e.g. MX or TXT)."
+    output:
+      lookup_ok:
+        path: lookup_ok

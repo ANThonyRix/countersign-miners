@@ -8,6 +8,10 @@ import { auditContractObligations, reconcileInvoiceAndLedger } from "./miners/re
 import { convertCurrency, getUsdFxRate } from "./miners/fx.ts";
 import { lookupCveCvss, verifySslCertificate } from "./miners/netsec.ts";
 import { assessShipmentDelayRisk, checkPortCongestion, lookupVesselTelemetry } from "./miners/maritime.ts";
+import { searchAcademicLiterature } from "./miners/biomed.ts";
+import { monitorRegulatoryFilings } from "./miners/filings.ts";
+import { getMacroEconomicIndicator } from "./miners/macro.ts";
+import { auditEmailSecurity, lookupDnsRecord } from "./miners/dns.ts";
 import { validateMinerYaml } from "./scripts/yaml-hash.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -296,6 +300,64 @@ export function createMinerServer(screener = SanctionsScreener.fromFile(SANCTION
         const shipment = paramStr(url, body, "shipment", "route", "description");
         if (!shipment) return sendJson(res, 400, { error: "Missing required parameter: shipment" });
         const result = await assessShipmentDelayRisk(shipment);
+        return sendJson(res, 200, result);
+      }
+
+      // ── Miner 7: countersign-biomed ────────────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-biomed/search") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const query = paramStr(url, body, "query", "topic", "question", "q");
+        if (!query) return sendJson(res, 400, { error: "Missing required parameter: query" });
+        const result = await searchAcademicLiterature(query);
+        return sendJson(res, 200, result);
+      }
+
+      // ── Miner 8: countersign-filings ───────────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-filings/monitor") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const entity = paramStr(url, body, "entity", "company", "ticker", "issuer", "query");
+        const period = paramStr(url, body, "period", "window", "range") || "last 12 months";
+        if (!entity) return sendJson(res, 400, { error: "Missing required parameter: entity" });
+        const result = await monitorRegulatoryFilings(entity, period);
+        return sendJson(res, 200, result);
+      }
+
+      // ── Miner 9: countersign-macro ─────────────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-macro/indicator") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const indicator = paramStr(url, body, "indicator", "metric", "series") || "unemployment rate";
+        const country = paramStr(url, body, "country", "region", "iso");
+        const rawYear = paramStr(url, body, "year") || (typeof body.year === "number" ? String(body.year) : "");
+        const year = rawYear ? Number(rawYear) : null;
+        if (!country) return sendJson(res, 400, { error: "Missing required parameter: country" });
+        if (rawYear && (!Number.isFinite(year) || (year as number) < 1960 || (year as number) > 2035)) {
+          return sendJson(res, 400, { error: "Invalid year parameter" });
+        }
+        const result = await getMacroEconomicIndicator(indicator, country, year);
+        return sendJson(res, 200, result);
+      }
+
+      // ── Miner 10: countersign-dns ──────────────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-dns/lookup") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const name = paramStr(url, body, "name", "domain", "host");
+        const recordType = paramStr(url, body, "record_type", "type") || "A";
+        if (!name) return sendJson(res, 400, { error: "Missing required parameter: name" });
+        const result = await lookupDnsRecord(name, recordType);
+        return sendJson(res, 200, result);
+      }
+
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-dns/email-security") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const domain = paramStr(url, body, "domain", "name", "host");
+        const recordType = paramStr(url, body, "record_type", "type") || "MX";
+        if (!domain) return sendJson(res, 400, { error: "Missing required parameter: domain" });
+        const result = await auditEmailSecurity(domain, recordType);
         return sendJson(res, 200, result);
       }
 

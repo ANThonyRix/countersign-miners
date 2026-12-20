@@ -226,6 +226,116 @@ const MINERS = [
       },
     ],
   },
+  {
+    slug: "countersign-biomed",
+    name: "Countersign Biomedical & Scientific Literature Search Provider",
+    shortTitle: "Europe PMC (PubMed/PMC), OpenAlex (250M+ works) & ClinicalTrials.gov v2",
+    description: "Peer-reviewed biomedical and cross-discipline scientific literature search returning aligned paper titles, DOIs, citation counts, total matches, and registered clinical trial NCT IDs.",
+    intents: ["ACADEMIC_SEARCH_GENERAL"],
+    endpoints: [
+      {
+        id: "academic-search",
+        method: "GET",
+        path: "/api/miners/countersign-biomed/search",
+        intent: "ACADEMIC_SEARCH_GENERAL",
+        fields: [
+          { name: "query", label: "Scholarly or clinical topic", type: "text", required: true, placeholder: "CRISPR gene editing" },
+        ],
+        presets: [
+          { label: "CRISPR gene editing", values: { query: "CRISPR gene editing" } },
+          { label: "Type 2 diabetes GLP-1 trials", values: { query: "semaglutide type 2 diabetes randomized clinical trial" } },
+          { label: "Solid-state Li-ion electrolytes", values: { query: "solid-state lithium battery sulfide electrolyte conductivity" } },
+        ],
+      },
+    ],
+  },
+  {
+    slug: "countersign-filings",
+    name: "Countersign SEC EDGAR & US FDA Regulatory Filing Monitor",
+    shortTitle: "US SEC EDGAR (10-K/10-Q/8-K accession URLs) + US OpenFDA Drug Labels & Recalls",
+    description: "Official statutory filing and product-regulation monitor backed by US SEC EDGAR Submissions API and US OpenFDA Drug Labeling and Enforcement APIs.",
+    intents: ["REGULATORY_FILING_MONITOR_GENERAL"],
+    endpoints: [
+      {
+        id: "filings-monitor",
+        method: "GET",
+        path: "/api/miners/countersign-filings/monitor",
+        intent: "REGULATORY_FILING_MONITOR_GENERAL",
+        fields: [
+          { name: "entity", label: "Issuer name, ticker, or drug/product", type: "text", required: true, placeholder: "Tesla" },
+          { name: "period", label: "Lookback window or year", type: "text", required: false, placeholder: "last 12 months" },
+        ],
+        presets: [
+          { label: "Tesla (TSLA · 12m SEC)", values: { entity: "Tesla", period: "last 12 months" } },
+          { label: "Pfizer (PFE · 12m SEC)", values: { entity: "Pfizer", period: "last 12 months" } },
+          { label: "Metformin (US FDA)", values: { entity: "metformin", period: "last 12 months" } },
+        ],
+      },
+    ],
+  },
+  {
+    slug: "countersign-macro",
+    name: "Countersign World Bank Macroeconomic Indicator Provider",
+    shortTitle: "Official World Bank API v2 (SL.UEM.TOTL.ZS unemployment, CPI inflation, GDP growth)",
+    description: "Authoritative national macroeconomic statistics directly from the World Bank Open Data API v2 with exact observation year, indicator code, and official provenance URL.",
+    intents: ["MACRO_ECONOMIC_INDICATOR_GENERAL"],
+    endpoints: [
+      {
+        id: "macro-indicator",
+        method: "GET",
+        path: "/api/miners/countersign-macro/indicator",
+        intent: "MACRO_ECONOMIC_INDICATOR_GENERAL",
+        fields: [
+          { name: "indicator", label: "Indicator (unemployment rate, cpi inflation, gdp growth)", type: "text", required: true, placeholder: "unemployment rate" },
+          { name: "country", label: "Country name or ISO-3", type: "text", required: true, placeholder: "USA" },
+          { name: "year", label: "Year (optional — blank for latest)", type: "text", required: false, placeholder: "2024" },
+        ],
+        presets: [
+          { label: "USA Unemployment (latest)", values: { indicator: "unemployment rate", country: "USA", year: "" } },
+          { label: "Germany Unemployment (2024)", values: { indicator: "unemployment rate", country: "Germany", year: "2024" } },
+          { label: "Japan CPI Inflation", values: { indicator: "cpi inflation", country: "Japan", year: "" } },
+        ],
+      },
+    ],
+  },
+  {
+    slug: "countersign-dns",
+    name: "Countersign Authoritative DNS & Email Security Auditor",
+    shortTitle: "Dual-resolver DoH (Cloudflare 1.1.1.1 + Google 8.8.8.8) DNS & SPF/DMARC/MX audit",
+    description: "Authoritative DNS record existence (A/AAAA/CNAME/MX/NS/TXT/SOA/CAA/SRV/PTR) and live email-authentication security posture (NOERROR status, MX, SPF, DMARC) cross-verified across Cloudflare and Google DoH.",
+    intents: ["DNS_RECORD_LOOKUP_GENERAL", "EMAIL_SECURITY_GENERAL"],
+    endpoints: [
+      {
+        id: "dns-lookup",
+        method: "GET",
+        path: "/api/miners/countersign-dns/lookup",
+        intent: "DNS_RECORD_LOOKUP_GENERAL",
+        fields: [
+          { name: "name", label: "Domain name", type: "text", required: true, placeholder: "countersign.ink" },
+          { name: "record_type", label: "DNS record type", type: "text", required: true, placeholder: "A" },
+        ],
+        presets: [
+          { label: "countersign.ink (A)", values: { name: "countersign.ink", record_type: "A" } },
+          { label: "github.com (MX)", values: { name: "github.com", record_type: "MX" } },
+          { label: "cloudflare.com (CAA)", values: { name: "cloudflare.com", record_type: "CAA" } },
+        ],
+      },
+      {
+        id: "email-security",
+        method: "GET",
+        path: "/api/miners/countersign-dns/email-security",
+        intent: "EMAIL_SECURITY_GENERAL",
+        fields: [
+          { name: "domain", label: "Email domain", type: "text", required: true, placeholder: "github.com" },
+          { name: "record_type", label: "DNS record type (MX / TXT)", type: "text", required: true, placeholder: "MX" },
+        ],
+        presets: [
+          { label: "github.com (MX + SPF/DMARC)", values: { domain: "github.com", record_type: "MX" } },
+          { label: "stripe.com (TXT + DMARC)", values: { domain: "stripe.com", record_type: "TXT" } },
+        ],
+      },
+    ],
+  },
 ];
 
 const state = {
@@ -453,6 +563,26 @@ function summarizeResponse(ep, data) {
     const lvl = String(data.risk_level ?? "low");
     const cls = lvl === "critical" || lvl === "high" ? "err" : lvl === "moderate" ? "warn" : "ok";
     return { cls, pill: `${lvl.toUpperCase()} · ${Math.round((data.delay_probability ?? 0) * 100)}%`, text: data.summary ?? "Risk assessed." };
+  }
+  if (ep.id === "academic-search") {
+    const n = data.paper_titles?.length ?? 0;
+    return { cls: n > 0 ? "ok" : "warn", pill: `${n} PAPERS · ${(data.total_matches ?? 0).toLocaleString()} HITS`, text: data.answer ?? "Literature search completed." };
+  }
+  if (ep.id === "filings-monitor") {
+    const n = data.filing_count ?? 0;
+    return { cls: n > 0 ? "ok" : "warn", pill: `${n} FILINGS · ${data.regulator ?? "REGULATOR"}`, text: data.answer ?? "Filing check completed." };
+  }
+  if (ep.id === "macro-indicator") {
+    const hasVal = data.rate_pct !== null && data.rate_pct !== undefined;
+    return { cls: hasVal ? "ok" : "warn", pill: hasVal ? `${data.country} · ${data.rate_pct}${data.unit === "percent" ? "%" : ""} (${data.year})` : "NO DATA", text: data.answer ?? "Macro lookup completed." };
+  }
+  if (ep.id === "dns-lookup") {
+    return { cls: data.has_record ? "ok" : "warn", pill: `${data.record_type} · ${data.has_record ? "RECORD FOUND" : data.dns_status_name}`, text: data.answer ?? "DNS lookup completed." };
+  }
+  if (ep.id === "email-security") {
+    const p = String(data.posture ?? "unverified");
+    const cls = p === "strong" ? "ok" : p === "moderate" ? "warn" : "err";
+    return { cls, pill: `${data.lookup_ok ? "NOERROR" : data.dns_status_name} · ${p.toUpperCase()}`, text: data.answer ?? "Email audit completed." };
   }
   return { cls: "ok", pill: "OK", text: "Completed." };
 }
