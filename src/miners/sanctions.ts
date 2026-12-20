@@ -5,7 +5,7 @@ import { decodeXmlEntities, entityMatchScore, normalizeText, parseCsv, phoneticS
 
 export interface SanctionsEntry {
   id: string;
-  list: "OFAC SDN" | "UK FCDO" | "UN SC" | "EU FSF";
+  list: "OFAC SDN" | "OFAC Non-SDN" | "UK FCDO" | "UN SC" | "EU FSF";
   name: string;
   aliases: string[];
   entity_type: "entity" | "individual" | "vessel" | "aircraft" | "unknown";
@@ -28,6 +28,8 @@ export interface SanctionsIndexData {
 
 const OFAC_SDN_URL = "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.CSV";
 const OFAC_ALT_URL = "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/ALT.CSV";
+const OFAC_CONS_PRIM_URL = "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/CONS_PRIM.CSV";
+const OFAC_CONS_ALT_URL = "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/CONS_ALT.CSV";
 const UK_FCDO_CSV_URL = "https://sanctionslist.fcdo.gov.uk/docs/UK-Sanctions-List.csv";
 const UN_SC_XML_URL = "https://scsanctions.un.org/resources/xml/en/consolidated.xml";
 const EU_FSF_RSS_URL = "https://webgate.ec.europa.eu/fsd/fsf/public/rss";
@@ -57,7 +59,12 @@ function mapEntityType(raw: string): SanctionsEntry["entity_type"] {
   return "unknown";
 }
 
-export function parseOfacCsv(sdnCsv: string, altCsv: string): SanctionsEntry[] {
+export function parseOfacCsv(
+  sdnCsv: string,
+  altCsv: string,
+  listName: "OFAC SDN" | "OFAC Non-SDN" = "OFAC SDN",
+  idPrefix = "OFAC",
+): SanctionsEntry[] {
   const altByEnt = new Map<string, Set<string>>();
   for (const row of parseCsv(altCsv)) {
     const entNum = cleanField(row[0]);
@@ -81,8 +88,8 @@ export function parseOfacCsv(sdnCsv: string, altCsv: string): SanctionsEntry[] {
     const remarks = cleanField(row[11]);
     const aliases = [...(altByEnt.get(entNum) ?? [])].filter((a) => a.toLowerCase() !== name.toLowerCase());
     entries.push({
-      id: `OFAC-${entNum}`,
-      list: "OFAC SDN",
+      id: `${idPrefix}-${entNum}`,
+      list: listName,
       name,
       aliases,
       entity_type: mapEntityType(rawType),
@@ -303,6 +310,32 @@ export async function syncOfficialSanctions(outputPath: string): Promise<Sanctio
     });
   }
 
+  // 1b. US OFAC Consolidated Non-SDN List (SSI, FSE, NS-MBS, CAPTA, etc.)
+  const [consRes, consAltRes] = await Promise.all([
+    fetchText(OFAC_CONS_PRIM_URL, { timeoutMs: 45_000 }),
+    fetchText(OFAC_CONS_ALT_URL, { timeoutMs: 45_000 }),
+  ]);
+  if (consRes.ok && consRes.text) {
+    const parsed = parseOfacCsv(consRes.text, consAltRes.ok && consAltRes.text ? consAltRes.text : "", "OFAC Non-SDN", "OFAC-CONS");
+    entries.push(...parsed);
+    listsLoaded.push({
+      list: "OFAC Non-SDN",
+      source_url: OFAC_CONS_PRIM_URL,
+      license: "US Government Public Domain",
+      record_count: parsed.length,
+      fetched_at: now,
+    });
+  } else {
+    listsLoaded.push({
+      list: "OFAC Non-SDN",
+      source_url: OFAC_CONS_PRIM_URL,
+      license: "US Government Public Domain",
+      record_count: 0,
+      fetched_at: now,
+      error: consRes.error ?? "download failed",
+    });
+  }
+
   // 2. UK FCDO Sanctions List
   const ukRes = await fetchText(UK_FCDO_CSV_URL, { timeoutMs: 45_000 });
   if (ukRes.ok && ukRes.text) {
@@ -409,6 +442,7 @@ export interface SanctionsScreenResult {
   confidence: number;
   checked_at: string;
   summary: string;
+  answer: string;
 }
 
 interface IndexedEntry {
@@ -416,10 +450,30 @@ interface IndexedEntry {
   allNames: string[];
 }
 
+function extractWalletAddresses(text?: string): string[] {
+  if (!text) return [];
+  const hits = new Set<string>();
+  for (const m of text.matchAll(/\b(0x[a-fA-F0-9]{40}|bc1[a-z0-9]{25,62}|[13][a-km-zA-HJ-NP-Z1-9]{25,34}|T[A-Za-z1-9]{33})\b/g)) {
+    hits.add(m[1].toLowerCase());
+  }
+  return [...hits];
+}
+
+function extractPrimaryQueryName(raw: string): string {
+  const trimmed = raw.trim();
+  // Strip trailing attribute clauses like ", DOB 1974, Cyprus" or "(Iran)" that dilute entity-name matching.
+  const beforeMeta = trimmed
+    .split(/\s*,\s*(?:dob|born|date of birth|nationality|country|passport|id|address|cyprus|russia|iran|china|syria|belarus|north korea)\b/i)[0]
+    .replace(/\s*\([^)]{2,40}\)\s*$/g, "")
+    .trim();
+  return beforeMeta.length >= 2 ? beforeMeta : trimmed;
+}
+
 export class SanctionsScreener {
   private entries: IndexedEntry[] = [];
   private tokenIndex = new Map<string, number[]>();
   private prefixIndex = new Map<string, number[]>();
+  private walletIndex = new Map<string, number[]>();
   private listsChecked: string[] = [];
   private totalRecords = 0;
   private generatedAt = "";
@@ -438,6 +492,7 @@ export class SanctionsScreener {
     this.entries = [];
     this.tokenIndex.clear();
     this.prefixIndex.clear();
+    this.walletIndex.clear();
     this.listsChecked = data.lists_loaded.filter((l) => l.record_count > 0).map((l) => l.list);
     this.totalRecords = data.entries.length;
     this.generatedAt = data.generated_at;
@@ -446,6 +501,15 @@ export class SanctionsScreener {
       const entry = data.entries[i];
       const allNames = [entry.name, ...entry.aliases];
       this.entries.push({ entry, allNames });
+
+      for (const wallet of extractWalletAddresses(entry.remarks)) {
+        let wlist = this.walletIndex.get(wallet);
+        if (!wlist) {
+          wlist = [];
+          this.walletIndex.set(wallet, wlist);
+        }
+        wlist.push(i);
+      }
 
       const seenTokens = new Set<string>();
       const seenPrefixes = new Set<string>();
@@ -500,6 +564,7 @@ export class SanctionsScreener {
     const limit = options.limit ?? 10;
 
     if (!this.isReady()) {
+      const msg = "Sanctions screening could not run because the local official sanctions index is not loaded.";
       return {
         name: query,
         matched: false,
@@ -513,11 +578,55 @@ export class SanctionsScreener {
         caveats: ["Sanctions index is not loaded yet. Run `npm run sync:sanctions` before screening."],
         confidence: 0,
         checked_at: checkedAt,
-        summary: "Sanctions screening could not run because the local official sanctions index is not loaded.",
+        summary: msg,
+        answer: msg,
       };
     }
 
-    const qTokens = tokenize(query, true);
+    // 1. Exact crypto wallet address screening (EVM/BTC/TRON addresses listed in OFAC remarks).
+    const queryWallets = extractWalletAddresses(query);
+    if (queryWallets.length > 0) {
+      const walletHits: SanctionsMatch[] = [];
+      for (const w of queryWallets) {
+        for (const idx of this.walletIndex.get(w) ?? []) {
+          const { entry } = this.entries[idx];
+          walletHits.push({
+            id: entry.id,
+            list: entry.list,
+            name: entry.name,
+            matched_alias: w,
+            entity_type: entry.entity_type,
+            programs: entry.programs,
+            match_score: 1,
+            remarks: entry.remarks,
+          });
+        }
+      }
+      const matched = walletHits.length > 0;
+      const listsMatched = [...new Set(walletHits.map((m) => m.list))];
+      const summary = matched
+        ? `Yes. Wallet ${queryWallets[0]} is explicitly sanctioned on ${listsMatched.join(", ")}: ${walletHits[0].name} (${walletHits[0].id}, programs: ${walletHits[0].programs.join(", ") || "n/a"}). Screened ${this.totalRecords} official records across ${this.listsChecked.join(", ")}.`
+        : `No. Wallet ${queryWallets[0]} did not match any sanctioned digital-currency address across ${this.totalRecords} official records (${this.listsChecked.join(", ")}).`;
+      return {
+        name: query,
+        matched,
+        matches: walletHits.slice(0, limit),
+        lists: matched ? listsMatched : this.listsChecked,
+        lists_checked: this.listsChecked,
+        lists_matched: listsMatched,
+        match_score: matched ? 1 : 0,
+        total_records_screened: this.totalRecords,
+        index_generated_at: this.generatedAt,
+        caveats: [],
+        confidence: matched ? 1 : 0.94,
+        checked_at: checkedAt,
+        summary,
+        answer: summary,
+      };
+    }
+
+    const screenQuery = extractPrimaryQueryName(query);
+    const qTokens = tokenize(screenQuery, true);
     const candidateIds = new Set<number>();
     for (const tok of qTokens) {
       const skel = phoneticSkeleton(tok);
@@ -541,7 +650,7 @@ export class SanctionsScreener {
 
       for (let i = 0; i < allNames.length; i++) {
         const candidateName = allNames[i];
-        const s = entityMatchScore(query, candidateName);
+        const s = entityMatchScore(screenQuery, candidateName);
         if (s > bestScore) {
           bestScore = s;
           bestAlias = i === 0 ? undefined : candidateName;
@@ -591,8 +700,8 @@ export class SanctionsScreener {
     }
 
     const summary = matched
-      ? `MATCHED "${query}" across ${listsMatched.length} official list(s) (${listsMatched.join(", ")}), top match "${topMatches[0].name}" (${topMatches[0].id}, score ${bestScore.toFixed(2)}, programs: ${topMatches[0].programs.join(", ") || "n/a"}). Screened ${this.totalRecords} records across ${this.listsChecked.join(", ")}.`
-      : `CLEAR: No match >= ${threshold} for "${query}" across ${this.totalRecords} official records (${this.listsChecked.join(", ")}).`;
+      ? `Yes. "${query}" matched ${topMatches.length} entry/entries across ${listsMatched.join(", ")}. Top match: ${topMatches[0].name} (${topMatches[0].id}, type: ${topMatches[0].entity_type}, match score: ${bestScore.toFixed(2)}, programs: ${topMatches[0].programs.join(", ") || "n/a"}${topMatches[0].matched_alias ? `, matched alias: ${topMatches[0].matched_alias}` : ""}). Screened ${this.totalRecords} official records across ${this.listsChecked.join(", ")}.`
+      : `No. "${query}" did not match any designated person, entity, vessel, or wallet (threshold ${threshold}) across ${this.totalRecords} official records (${this.listsChecked.join(", ")}).`;
 
     return {
       name: query,
@@ -608,6 +717,7 @@ export class SanctionsScreener {
       confidence: matched ? Number(Math.min(0.99, bestScore).toFixed(2)) : 0.92,
       checked_at: checkedAt,
       summary,
+      answer: summary,
     };
   }
 }

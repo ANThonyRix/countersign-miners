@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 import { corporateRegistryLookup, verifyVendor } from "./miners/registry.ts";
 import { SanctionsScreener, syncOfficialSanctions } from "./miners/sanctions.ts";
 import { auditContractObligations, reconcileInvoiceAndLedger } from "./miners/reconcile.ts";
+import { convertCurrency, getUsdFxRate } from "./miners/fx.ts";
+import { lookupCveCvss, verifySslCertificate } from "./miners/netsec.ts";
+import { assessShipmentDelayRisk, checkPortCongestion, lookupVesselTelemetry } from "./miners/maritime.ts";
 import { validateMinerYaml } from "./scripts/yaml-hash.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -222,6 +225,77 @@ export function createMinerServer(screener = SanctionsScreener.fromFile(SANCTION
         const asOf = paramStr(url, body, "as_of");
         if (!contract) return sendJson(res, 400, { error: "Missing required parameter: contract" });
         const result = auditContractObligations(contract, asOf || undefined);
+        return sendJson(res, 200, result);
+      }
+
+      // ── Miner 4: countersign-fx ────────────────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-fx/rate") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const currency = paramStr(url, body, "currency", "quote", "to_currency");
+        if (!currency) return sendJson(res, 400, { error: "Missing required parameter: currency" });
+        const result = await getUsdFxRate(currency);
+        return sendJson(res, 200, result);
+      }
+
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-fx/convert") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const from = paramStr(url, body, "from_currency", "from", "base");
+        const to = paramStr(url, body, "to_currency", "to", "quote");
+        const rawAmount = paramStr(url, body, "amount", "value") || (typeof body.amount === "number" ? String(body.amount) : "");
+        const amount = Number(rawAmount);
+        if (!from || !to || !rawAmount || !Number.isFinite(amount)) {
+          return sendJson(res, 400, { error: "Missing or invalid required parameters: from_currency, to_currency, amount" });
+        }
+        const result = await convertCurrency(from, to, amount);
+        return sendJson(res, 200, result);
+      }
+
+      // ── Miner 5: countersign-netsec ────────────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-netsec/ssl") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const host = paramStr(url, body, "host", "hostname", "domain", "url");
+        if (!host) return sendJson(res, 400, { error: "Missing required parameter: host" });
+        const result = await verifySslCertificate(host);
+        return sendJson(res, 200, result);
+      }
+
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-netsec/cve") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const cveId = paramStr(url, body, "cve_id", "cve", "id");
+        if (!cveId) return sendJson(res, 400, { error: "Missing required parameter: cve_id" });
+        const result = await lookupCveCvss(cveId);
+        return sendJson(res, 200, result);
+      }
+
+      // ── Miner 6: countersign-maritime ──────────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-maritime/vessel") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const vessel = paramStr(url, body, "vessel", "name", "imo", "mmsi");
+        if (!vessel) return sendJson(res, 400, { error: "Missing required parameter: vessel" });
+        const result = await lookupVesselTelemetry(vessel);
+        return sendJson(res, 200, result);
+      }
+
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-maritime/port") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const port = paramStr(url, body, "port", "locode", "name");
+        if (!port) return sendJson(res, 400, { error: "Missing required parameter: port" });
+        const result = await checkPortCongestion(port);
+        return sendJson(res, 200, result);
+      }
+
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-maritime/delay-risk") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const shipment = paramStr(url, body, "shipment", "route", "description");
+        if (!shipment) return sendJson(res, 400, { error: "Missing required parameter: shipment" });
+        const result = await assessShipmentDelayRisk(shipment);
         return sendJson(res, 200, result);
       }
 

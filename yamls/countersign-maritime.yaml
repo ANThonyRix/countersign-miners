@@ -1,0 +1,144 @@
+version: "1"
+kind: miner
+slug: countersign-maritime
+protocol: generic
+name: Countersign Maritime AIS, Port Conditions & Delay Risk Provider
+description: >
+  Live maritime telemetry and port disruption intelligence backed by Fintraffic
+  Digitraffic open AIS & Portnet feeds (Nordic/Baltic vessels and port calls)
+  and Open-Meteo Marine & coastal wind APIs across 27 major global ports.
+base_url: https://countersign.ink
+
+docs:
+  website: https://countersign.ink/miners.html
+  documentation: https://github.com/ANThonyRix/countersign-miners#countersign-maritime
+  repository: https://github.com/ANThonyRix/countersign-miners
+
+auth:
+  type: none
+
+rate_limit_per_sec: 5
+cache_ttl_sec: 120
+circuit_threshold: 5
+circuit_cooldown_seconds: 30
+
+endpoints:
+  - path: /vessel
+    external_path: /api/miners/countersign-maritime/vessel
+    method: GET
+    description: >
+      Look up live vessel AIS coordinates, speed over ground (knots), course,
+      and timestamp via Fintraffic Digitraffic open AIS and Portnet feeds, with
+      explicit coverage disclosure when a vessel is outside Baltic reception.
+    intents:
+      - VESSEL_TELEMETRY_VERIFY_GENERAL
+    params:
+      query:
+        required:
+          - name: vessel
+            type: string
+            intents: ["*"]
+            description: Vessel name, 9-digit MMSI, or 7-digit IMO number.
+            example: FINLANDIA
+
+  - path: /port
+    external_path: /api/miners/countersign-maritime/port
+    method: GET
+    description: >
+      Check current port operating conditions, estimated wait hours, and
+      congestion level across 27 major global ports using live Open-Meteo Marine
+      sea-state/wind telemetry plus live Digitraffic Portnet call counts for
+      Baltic/Finnish ports.
+    intents:
+      - LIVE_PORT_CONGESTION_GENERAL
+    params:
+      query:
+        required:
+          - name: port
+            type: string
+            intents: ["*"]
+            description: Port name or UN/LOCODE (e.g. Rotterdam, NLRTM, Singapore, Helsinki, FIHEL).
+            example: Rotterdam
+
+  - path: /delay-risk
+    external_path: /api/miners/countersign-maritime/delay-risk
+    method: POST
+    description: >
+      Assess deterministic shipment delay risk (low/moderate/high/critical and
+      delay probability 0..1) from live coastal marine weather at referenced
+      ports, corridor risk (Suez/Red Sea, Panama Canal), and operational holds.
+    intents:
+      - SHIPMENT_DELAY_RISK_GENERAL
+    params:
+      body:
+        required:
+          - name: shipment
+            type: string
+            intents: ["*"]
+            description: Shipment route, ports, vessel, corridor, or operational status description.
+            example: "Container shipment from Shanghai to Rotterdam via Suez Canal, tight deadline"
+
+semantics:
+  signal_mapping:
+    label_field: answer
+    confidence_field: confidence
+    reason_field: answer
+  supported_intents:
+    - VESSEL_TELEMETRY_VERIFY_GENERAL
+    - LIVE_PORT_CONGESTION_GENERAL
+    - SHIPMENT_DELAY_RISK_GENERAL
+
+intent_mapping:
+  VESSEL_TELEMETRY_VERIFY_GENERAL:
+    endpoint: /vessel
+    input:
+      vessel:
+        from: vessel
+        how: "Vessel name, MMSI, or IMO number."
+    output:
+      vessel:
+        path: vessel
+      speed_knots:
+        path: speed_knots
+      latitude:
+        path: latitude
+      longitude:
+        path: longitude
+      course_deg:
+        path: course_deg
+      observed_at:
+        path: observed_at
+
+  LIVE_PORT_CONGESTION_GENERAL:
+    endpoint: /port
+    input:
+      port:
+        from: port
+        how: "Port name or 5-letter UN/LOCODE (e.g. Rotterdam or NLRTM)."
+    output:
+      port:
+        path: port
+      vessels_waiting:
+        path: vessels_waiting
+      wait_hours:
+        path: wait_hours
+      congestion_level:
+        path: congestion_level
+      as_of:
+        path: as_of
+
+  SHIPMENT_DELAY_RISK_GENERAL:
+    endpoint: /delay-risk
+    input:
+      shipment:
+        from: shipment
+        how: "Shipment description including origin/destination ports and route context."
+    output:
+      risk_level:
+        path: risk_level
+      delay_probability:
+        path: delay_probability
+      factors:
+        path: factors
+      summary:
+        path: summary

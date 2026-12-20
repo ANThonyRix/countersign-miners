@@ -1,0 +1,131 @@
+version: "1"
+kind: miner
+slug: countersign-fx
+protocol: generic
+name: Countersign Central-Bank FX & Multi-Source Currency Converter
+description: >
+  Deterministic foreign-exchange rates and currency conversions backed by
+  official European Central Bank (Frankfurter), Bank of Canada Valet API, and
+  Open ExchangeRate-API. Computes a cross-source median rate with explicit
+  date, spread, and provenance.
+base_url: https://countersign.ink
+
+docs:
+  website: https://countersign.ink/miners.html
+  documentation: https://github.com/ANThonyRix/countersign-miners#countersign-fx
+  repository: https://github.com/ANThonyRix/countersign-miners
+
+auth:
+  type: none
+
+rate_limit_per_sec: 10
+cache_ttl_sec: 120
+circuit_threshold: 5
+circuit_cooldown_seconds: 30
+
+endpoints:
+  - path: /rate
+    external_path: /api/miners/countersign-fx/rate
+    method: GET
+    description: >
+      Live USD mid-market exchange rate for EUR, CAD, or SEK computed as the
+      median across European Central Bank (Frankfurter), Bank of Canada Valet
+      (for CAD), and Open ExchangeRate-API.
+    intents:
+      - FX_NOW_EUR
+      - FX_NOW_CAD
+      - FX_NOW_SEK
+    params:
+      query:
+        required:
+          - name: currency
+            type: string
+            intents: ["*"]
+            description: Quote ISO 4217 currency code against USD (EUR, CAD, or SEK).
+            example: EUR
+
+  - path: /convert
+    external_path: /api/miners/countersign-fx/convert
+    method: GET
+    description: >
+      Convert a stated amount between two ISO 4217 currencies at today's
+      cross-corroborated mid-market rate from ECB (Frankfurter) and Open
+      ExchangeRate-API.
+    intents:
+      - CURRENCY_EXCHANGE_CONVERT
+    params:
+      query:
+        required:
+          - name: from_currency
+            type: string
+            intents: ["*"]
+            description: Source ISO 4217 currency code (e.g. EUR, USD, GBP).
+            example: EUR
+          - name: to_currency
+            type: string
+            intents: ["*"]
+            description: Target ISO 4217 currency code (e.g. USD, EUR, CAD).
+            example: USD
+          - name: amount
+            type: number
+            intents: ["*"]
+            description: Non-negative numeric amount to convert.
+            example: 100
+
+semantics:
+  signal_mapping:
+    label_field: answer
+    confidence_field: confidence
+    reason_field: answer
+  supported_intents:
+    - FX_NOW_EUR
+    - FX_NOW_CAD
+    - FX_NOW_SEK
+    - CURRENCY_EXCHANGE_CONVERT
+
+intent_mapping:
+  FX_NOW_EUR:
+    endpoint: /rate
+    input:
+      currency:
+        from: const
+        value: EUR
+    output:
+      rate:
+        path: rate
+
+  FX_NOW_CAD:
+    endpoint: /rate
+    input:
+      currency:
+        from: const
+        value: CAD
+    output:
+      rate:
+        path: rate
+
+  FX_NOW_SEK:
+    endpoint: /rate
+    input:
+      currency:
+        from: const
+        value: SEK
+    output:
+      rate:
+        path: rate
+
+  CURRENCY_EXCHANGE_CONVERT:
+    endpoint: /convert
+    input:
+      from_currency:
+        from: from_currency
+        how: "Source ISO 4217 3-letter currency code, upper case."
+      to_currency:
+        from: to_currency
+        how: "Target ISO 4217 3-letter currency code, upper case."
+      amount:
+        from: amount
+        how: "Numeric amount to convert."
+    output:
+      converted_amount:
+        path: converted_amount

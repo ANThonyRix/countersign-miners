@@ -40,8 +40,8 @@ const MINERS = [
   {
     slug: "countersign-sanctions",
     name: "Countersign Multi-Jurisdiction Official Sanctions Screener",
-    shortTitle: "Direct US OFAC SDN/ALT, UK FCDO, UN Security Council (+ EU FSF parser), Cyrillic transliteration",
-    description: "Sub-10ms local inverted-index screening across official public-domain government sanctions lists with exact, alias, phonetic, and Cyrillic-to-Latin matching and explicit lists_checked provenance.",
+    shortTitle: "US OFAC SDN + Consolidated Non-SDN, UK FCDO, UN SC; Cyrillic & crypto wallets",
+    description: "Sub-10ms local inverted-index screening across official public-domain government sanctions lists (OFAC SDN, OFAC Non-SDN, UK FCDO, UN Security Council) with wallet-address matching, Cyrillic-to-Latin transliteration, and explicit lists_checked provenance.",
     intents: ["SANCTIONS_SCREENING_MATCH_GENERAL"],
     endpoints: [
       {
@@ -50,7 +50,7 @@ const MINERS = [
         path: "/api/miners/countersign-sanctions/screen",
         intent: "SANCTIONS_SCREENING_MATCH_GENERAL",
         fields: [
-          { name: "name", label: "Person, company, or vessel name", type: "text", required: true, placeholder: "Rosoboronexport" },
+          { name: "name", label: "Person, company, vessel, or wallet address", type: "text", required: true, placeholder: "Rosoboronexport" },
         ],
         presets: [
           { label: "Rosoboronexport (EN)", values: { name: "Rosoboronexport" } },
@@ -63,10 +63,10 @@ const MINERS = [
   },
   {
     slug: "countersign-reconcile",
-    name: "Countersign Deterministic Three-Way Reconciliation & Contract Auditor",
-    shortTitle: "Zero-LLM Invoice / PO / GRN variance calculator & deterministic contract deadline auditor",
+    name: "Countersign Deterministic Three-Way Invoice & PO Reconciler",
+    shortTitle: "Zero-LLM Invoice / PO / GRN variance calculator (price, damaged qty, freight, currency)",
     description: "Penny-accurate deterministic three-way reconciliation computing unit-price, damaged/short-receipt GRN quantity, freight/tax, currency, and container variances without LLM arithmetic drift.",
-    intents: ["INVOICE_LEDGER_RECONCILE_GENERAL", "CONTRACT_OBLIGATION_AUDIT_GENERAL"],
+    intents: ["INVOICE_LEDGER_RECONCILE_GENERAL"],
     endpoints: [
       {
         id: "three-way",
@@ -101,27 +101,127 @@ const MINERS = [
           },
         ],
       },
+    ],
+  },
+  {
+    slug: "countersign-fx",
+    name: "Countersign Central-Bank FX & Multi-Source Currency Converter",
+    shortTitle: "Deterministic cross-source median across ECB (Frankfurter), Bank of Canada, Open ER-API",
+    description: "Deterministic USD/EUR, USD/CAD, USD/SEK exchange rates and multi-currency conversions computed as a median across European Central Bank, Bank of Canada Valet API, and Open ExchangeRate-API.",
+    intents: ["FX_NOW_EUR", "FX_NOW_CAD", "FX_NOW_SEK", "CURRENCY_EXCHANGE_CONVERT"],
+    endpoints: [
       {
-        id: "contract-audit",
-        method: "POST",
-        path: "/api/miners/countersign-reconcile/contract-audit",
-        intent: "CONTRACT_OBLIGATION_AUDIT_GENERAL",
+        id: "rate",
+        method: "GET",
+        path: "/api/miners/countersign-fx/rate",
+        intent: "FX_NOW_EUR",
         fields: [
-          { name: "contract", label: "Contract clauses", type: "textarea", required: true, placeholder: "Supplier shall deliver ..." },
+          { name: "currency", label: "Quote currency against USD", type: "text", required: true, placeholder: "EUR" },
         ],
         presets: [
-          {
-            label: "Overdue delivery MSA",
-            values: {
-              contract: "1. Supplier shall deliver 500 SKF bearings to Rotterdam by 2026-11-15.\n2. Buyer shall pay $7,350.00 USD within Net 30 after clean goods receipt.\n3. Provider must maintain 99.9% monthly uptime and report incidents within 24 hours.",
-            },
-          },
-          {
-            label: "Compliant 2027 deadline",
-            values: {
-              contract: "Vendor shall submit audited financial statements by 2027-03-31. Buyer shall remit 100% within Net 15 of acceptance.",
-            },
-          },
+          { label: "USD / EUR", values: { currency: "EUR" } },
+          { label: "USD / CAD (ECB+BoC)", values: { currency: "CAD" } },
+          { label: "USD / SEK", values: { currency: "SEK" } },
+        ],
+      },
+      {
+        id: "convert",
+        method: "GET",
+        path: "/api/miners/countersign-fx/convert",
+        intent: "CURRENCY_EXCHANGE_CONVERT",
+        fields: [
+          { name: "from_currency", label: "From currency (ISO-3)", type: "text", required: true, placeholder: "EUR" },
+          { name: "to_currency", label: "To currency (ISO-3)", type: "text", required: true, placeholder: "USD" },
+          { name: "amount", label: "Amount", type: "text", required: true, placeholder: "18400" },
+        ],
+        presets: [
+          { label: "18,400 EUR → USD", values: { from_currency: "EUR", to_currency: "USD", amount: "18400" } },
+          { label: "100 USD → GBP", values: { from_currency: "USD", to_currency: "GBP", amount: "100" } },
+        ],
+      },
+    ],
+  },
+  {
+    slug: "countersign-netsec",
+    name: "Countersign Live TLS X.509 & CVE/CVSS Security Verifier",
+    shortTitle: "Direct Node TLS X.509 handshake + NIST NVD v2, OSV.dev, CISA KEV, FIRST EPSS",
+    description: "Live deterministic TLS certificate chain verification and authoritative CVE/CVSS vulnerability intelligence combining NIST NVD, OSV.dev, CISA Known Exploited Vulnerabilities, and FIRST EPSS.",
+    intents: ["SSL_VERIFICATION_CERT", "CVE_LOOKUP_CVSS"],
+    endpoints: [
+      {
+        id: "ssl",
+        method: "GET",
+        path: "/api/miners/countersign-netsec/ssl",
+        intent: "SSL_VERIFICATION_CERT",
+        fields: [
+          { name: "host", label: "Public hostname", type: "text", required: true, placeholder: "countersign.ink" },
+        ],
+        presets: [
+          { label: "countersign.ink (valid)", values: { host: "countersign.ink" } },
+          { label: "expired.badssl.com (invalid)", values: { host: "expired.badssl.com" } },
+          { label: "self-signed.badssl.com", values: { host: "self-signed.badssl.com" } },
+        ],
+      },
+      {
+        id: "cve",
+        method: "GET",
+        path: "/api/miners/countersign-netsec/cve",
+        intent: "CVE_LOOKUP_CVSS",
+        fields: [
+          { name: "cve_id", label: "CVE identifier", type: "text", required: true, placeholder: "CVE-2021-44228" },
+        ],
+        presets: [
+          { label: "CVE-2021-44228 (Log4Shell)", values: { cve_id: "CVE-2021-44228" } },
+          { label: "CVE-2024-3094 (XZ Utils)", values: { cve_id: "CVE-2024-3094" } },
+        ],
+      },
+    ],
+  },
+  {
+    slug: "countersign-maritime",
+    name: "Countersign Maritime AIS, Port Conditions & Delay Risk Provider",
+    shortTitle: "Fintraffic Digitraffic AIS & Portnet + Open-Meteo Marine across 27 global ports",
+    description: "Live Baltic/Finnish AIS vessel telemetry and Portnet port calls paired with real-time Open-Meteo Marine sea-state & coastal wind disruption scoring across 27 major global ports.",
+    intents: ["VESSEL_TELEMETRY_VERIFY_GENERAL", "LIVE_PORT_CONGESTION_GENERAL", "SHIPMENT_DELAY_RISK_GENERAL"],
+    endpoints: [
+      {
+        id: "port",
+        method: "GET",
+        path: "/api/miners/countersign-maritime/port",
+        intent: "LIVE_PORT_CONGESTION_GENERAL",
+        fields: [
+          { name: "port", label: "Port name or UN/LOCODE", type: "text", required: true, placeholder: "Rotterdam" },
+        ],
+        presets: [
+          { label: "Rotterdam (NLRTM)", values: { port: "Rotterdam" } },
+          { label: "Helsinki (FIHEL · Portnet)", values: { port: "Helsinki" } },
+          { label: "Singapore (SGSIN)", values: { port: "Singapore" } },
+        ],
+      },
+      {
+        id: "vessel",
+        method: "GET",
+        path: "/api/miners/countersign-maritime/vessel",
+        intent: "VESSEL_TELEMETRY_VERIFY_GENERAL",
+        fields: [
+          { name: "vessel", label: "Vessel name, MMSI, or IMO", type: "text", required: true, placeholder: "FINLANDIA" },
+        ],
+        presets: [
+          { label: "FINLANDIA (Baltic AIS)", values: { vessel: "FINLANDIA" } },
+          { label: "MEGASTAR (Baltic AIS)", values: { vessel: "MEGASTAR" } },
+        ],
+      },
+      {
+        id: "delay-risk",
+        method: "POST",
+        path: "/api/miners/countersign-maritime/delay-risk",
+        intent: "SHIPMENT_DELAY_RISK_GENERAL",
+        fields: [
+          { name: "shipment", label: "Shipment route & operational context", type: "textarea", required: true, placeholder: "Container shipment from Shanghai to Rotterdam via Suez Canal..." },
+        ],
+        presets: [
+          { label: "Shanghai → Rotterdam (Suez)", values: { shipment: "Container shipment from Shanghai (CNSHA) to Rotterdam (NLRTM) via Suez Canal, tight deadline" } },
+          { label: "Helsinki → Tallinn (short sea)", values: { shipment: "Ro-Ro trailer from Helsinki (FIHEL) to Tallinn (EETLL), standard schedule" } },
         ],
       },
     ],
@@ -326,6 +426,33 @@ function summarizeResponse(ep, data) {
       pill: String(data.verdict ?? "AUDITED").toUpperCase(),
       text: data.summary ?? "Audit completed.",
     };
+  }
+  if (ep.id === "rate") {
+    return { cls: "ok", pill: `${data.pair ?? "FX"} = ${data.rate}`, text: data.answer ?? "Rate retrieved." };
+  }
+  if (ep.id === "convert") {
+    return { cls: "ok", pill: `${data.converted_amount} ${data.to_currency}`, text: data.answer ?? "Converted." };
+  }
+  if (ep.id === "ssl") {
+    return { cls: data.certificate_valid ? "ok" : "err", pill: data.certificate_valid ? "CERT VALID" : "CERT INVALID", text: data.answer ?? "TLS check completed." };
+  }
+  if (ep.id === "cve") {
+    const sev = String(data.severity ?? "UNKNOWN");
+    const cls = sev === "CRITICAL" || sev === "HIGH" ? "err" : sev === "MEDIUM" ? "warn" : "ok";
+    return { cls, pill: `${data.cve_id} · CVSS ${data.cvss_score ?? "n/a"} (${sev})`, text: data.answer ?? "CVE lookup completed." };
+  }
+  if (ep.id === "port") {
+    const lvl = String(data.congestion_level ?? "low");
+    const cls = lvl === "severe" || lvl === "high" ? "err" : lvl === "moderate" ? "warn" : "ok";
+    return { cls, pill: `${data.locode ?? data.port} · ${lvl.toUpperCase()} (${data.wait_hours}h)`, text: data.answer ?? "Port check completed." };
+  }
+  if (ep.id === "vessel") {
+    return { cls: data.found ? "ok" : "warn", pill: data.found ? `AIS LIVE · ${data.speed_knots} kn` : "OUT OF COVERAGE", text: data.answer ?? "Vessel lookup completed." };
+  }
+  if (ep.id === "delay-risk") {
+    const lvl = String(data.risk_level ?? "low");
+    const cls = lvl === "critical" || lvl === "high" ? "err" : lvl === "moderate" ? "warn" : "ok";
+    return { cls, pill: `${lvl.toUpperCase()} · ${Math.round((data.delay_probability ?? 0) * 100)}%`, text: data.summary ?? "Risk assessed." };
   }
   return { cls: "ok", pill: "OK", text: "Completed." };
 }

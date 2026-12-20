@@ -12,9 +12,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const YAML_DIR = path.join(ROOT, "yamls");
 
 describe("Telegraph V2 YAML validation", () => {
-  it("validates every Wave 1 YAML manifest with zero schema or intent_mapping errors", () => {
+  it("validates every Wave 1 + Wave 2 YAML manifest with zero schema or intent_mapping errors", () => {
     const files = readdirSync(YAML_DIR).filter((f) => f.endsWith(".yaml")).sort();
-    assert.ok(files.length >= 3, "Expected at least 3 Wave 1 YAML manifests");
+    assert.ok(files.length >= 6, `Expected at least 6 YAML manifests, got ${files.length}`);
     for (const f of files) {
       const check = validateMinerYaml(path.join(YAML_DIR, f));
       assert.deepEqual(check.errors, [], `YAML errors in ${f}: ${check.errors.join("; ")}`);

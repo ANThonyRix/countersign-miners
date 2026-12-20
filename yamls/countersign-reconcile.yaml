@@ -2,12 +2,12 @@ version: "1"
 kind: miner
 slug: countersign-reconcile
 protocol: generic
-name: Countersign Deterministic Three-Way Reconciliation & Contract Auditor
+name: Countersign Deterministic Three-Way Invoice & PO Reconciler
 description: >
   Zero-LLM deterministic commercial reconciliation engine for three-way
-  invoice, purchase order, and goods-receipt (GRN) matching plus structured
-  contract obligation and deadline auditing. Computes exact penny-accurate
-  unit-price, damaged/short-receipt quantity, and auxiliary-charge variances.
+  invoice, purchase order, and goods-receipt (GRN) matching. Computes exact
+  penny-accurate unit-price, damaged/short-receipt quantity, auxiliary-charge,
+  currency, container, and arithmetic variances.
 base_url: https://countersign.ink
 
 docs:
@@ -48,32 +48,13 @@ endpoints:
             description: Purchase order and optional goods receipt (GRN) ledger text or JSON to reconcile against.
             example: "PO-2026-1102: 500x SKF 6205-2RS bearings @ $13.80 = $6,900.00 + $450.00 freight = $7,350.00 USD; GRN-2026-889: 480 units received intact, 20 damaged"
 
-  - path: /contract-audit
-    external_path: /api/miners/countersign-reconcile/contract-audit
-    method: POST
-    description: >
-      Audit contract text deterministically to extract binding obligations
-      (deliverables, payment milestones, SLAs, compliance duties), cite exact
-      clause wording, and flag explicit due dates that are already overdue.
-    intents:
-      - CONTRACT_OBLIGATION_AUDIT_GENERAL
-    params:
-      body:
-        required:
-          - name: contract
-            type: string
-            intents: ["*"]
-            description: Plain text of the contract or commercial clauses to audit.
-            example: "Supplier shall deliver 500 bearings by 2026-11-15. Buyer shall pay within Net 30 of clean goods receipt."
-
 semantics:
   signal_mapping:
-    label_field: decision
+    label_field: explanation
     confidence_field: confidence
     reason_field: explanation
   supported_intents:
     - INVOICE_LEDGER_RECONCILE_GENERAL
-    - CONTRACT_OBLIGATION_AUDIT_GENERAL
 
 intent_mapping:
   INVOICE_LEDGER_RECONCILE_GENERAL:
@@ -92,19 +73,3 @@ intent_mapping:
         path: discrepancy
       explanation:
         path: explanation
-
-  CONTRACT_OBLIGATION_AUDIT_GENERAL:
-    endpoint: /contract-audit
-    input:
-      contract:
-        from: contract
-        how: "Contract text or clauses to audit for obligations and deadlines."
-    output:
-      verdict:
-        path: verdict
-      obligations:
-        path: obligations
-      clauses:
-        path: clauses
-      summary:
-        path: summary
