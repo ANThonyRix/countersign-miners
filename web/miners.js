@@ -143,10 +143,10 @@ const MINERS = [
   },
   {
     slug: "countersign-netsec",
-    name: "Countersign Live TLS X.509 & CVE/CVSS Security Verifier",
-    shortTitle: "Direct Node TLS X.509 handshake + NIST NVD v2, OSV.dev, CISA KEV, FIRST EPSS",
-    description: "Live deterministic TLS certificate chain verification and authoritative CVE/CVSS vulnerability intelligence combining NIST NVD, OSV.dev, CISA Known Exploited Vulnerabilities, and FIRST EPSS.",
-    intents: ["SSL_VERIFICATION_CERT", "CVE_LOOKUP_CVSS"],
+    name: "Countersign Live TLS X.509 Certificate Verifier",
+    shortTitle: "Direct Node TLS X.509 handshake verification (chain trust, hostname, expiry, protocol)",
+    description: "Live deterministic TLS certificate chain, hostname, and expiration verifier over Node TLS with SSRF guards rejecting private and loopback addresses.",
+    intents: ["SSL_VERIFICATION_CERT"],
     endpoints: [
       {
         id: "ssl",
@@ -168,7 +168,7 @@ const MINERS = [
         path: "/api/miners/countersign-netsec/cve",
         intent: "CVE_LOOKUP_CVSS",
         fields: [
-          { name: "cve_id", label: "CVE identifier", type: "text", required: true, placeholder: "CVE-2021-44228" },
+          { name: "cve_id", label: "CVE identifier (auxiliary workbench)", type: "text", required: true, placeholder: "CVE-2021-44228" },
         ],
         presets: [
           { label: "CVE-2021-44228 (Log4Shell)", values: { cve_id: "CVE-2021-44228" } },
@@ -251,9 +251,9 @@ const MINERS = [
   },
   {
     slug: "countersign-filings",
-    name: "Countersign SEC EDGAR & US FDA Regulatory Filing Monitor",
-    shortTitle: "US SEC EDGAR (10-K/10-Q/8-K accession URLs) + US OpenFDA Drug Labels & Recalls",
-    description: "Official statutory filing and product-regulation monitor backed by US SEC EDGAR Submissions API and US OpenFDA Drug Labeling and Enforcement APIs.",
+    name: "Countersign SEC EDGAR, Federal Register & US FDA Filing Monitor",
+    shortTitle: "Full-window SEC EDGAR counts + US Federal Register rules/notices + US OpenFDA",
+    description: "Official statutory filing and regulatory document monitor backed by US SEC EDGAR Submissions API (exact full-window counts and form breakdowns), US Federal Register API, and US OpenFDA.",
     intents: ["REGULATORY_FILING_MONITOR_GENERAL"],
     endpoints: [
       {
@@ -262,13 +262,15 @@ const MINERS = [
         path: "/api/miners/countersign-filings/monitor",
         intent: "REGULATORY_FILING_MONITOR_GENERAL",
         fields: [
-          { name: "entity", label: "Issuer name, ticker, or drug/product", type: "text", required: true, placeholder: "Tesla" },
-          { name: "period", label: "Lookback window or year", type: "text", required: false, placeholder: "last 12 months" },
+          { name: "entity", label: "Issuer name, ticker, CIK, or regulatory topic", type: "text", required: true, placeholder: "Tesla" },
+          { name: "period", label: "Window (last 12 months, Q3 2025, 2025, since 2024-01-01)", type: "text", required: false, placeholder: "last 12 months" },
+          { name: "forms", label: "SEC forms filter (optional, e.g. 10-K,10-Q,8-K)", type: "text", required: false, placeholder: "" },
         ],
         presets: [
-          { label: "Tesla (TSLA · 12m SEC)", values: { entity: "Tesla", period: "last 12 months" } },
-          { label: "Pfizer (PFE · 12m SEC)", values: { entity: "Pfizer", period: "last 12 months" } },
-          { label: "Metformin (US FDA)", values: { entity: "metformin", period: "last 12 months" } },
+          { label: "Tesla (TSLA · 12m SEC)", values: { entity: "Tesla", period: "last 12 months", forms: "" } },
+          { label: "Boeing (BA · Q3 2025)", values: { entity: "Boeing", period: "Q3 2025", forms: "" } },
+          { label: "PFAS (Federal Register · 2025)", values: { entity: "PFAS", period: "2025", forms: "" } },
+          { label: "Ozempic (Federal Register · 12m)", values: { entity: "Ozempic", period: "last 12 months", forms: "" } },
         ],
       },
     ],

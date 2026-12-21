@@ -2,11 +2,13 @@ version: "1"
 kind: miner
 slug: countersign-filings
 protocol: generic
-name: Countersign SEC EDGAR & US FDA Regulatory Filing Monitor
+name: Countersign SEC EDGAR, Federal Register & US FDA Filing Monitor
 description: >
-  Official statutory filing and product-regulation monitor backed by US SEC
-  EDGAR Submissions API (10-K, 10-Q, 8-K, 20-F, DEF 14A with exact accession
-  numbers and filing dates) and US OpenFDA Drug Labeling and Enforcement APIs.
+  Official statutory filing and regulatory document monitor backed by US SEC
+  EDGAR Submissions API (exact full-window filing counts across recent and
+  archive submission files, form-type breakdowns, insider vs non-insider counts,
+  and direct SEC archive URLs), US Federal Register API (rules, proposed rules,
+  notices, and agency actions for non-SEC topics and products), and US OpenFDA.
 base_url: https://countersign.ink
 
 docs:
@@ -27,10 +29,13 @@ endpoints:
     external_path: /api/miners/countersign-filings/monitor
     method: GET
     description: >
-      Retrieve official regulatory filings for a public company, ticker, or
-      FDA-regulated medicine/product over a specified period from US SEC EDGAR
-      and US OpenFDA, returning filing count, titles newest-first, and direct
-      canonical URLs.
+      Count and list official regulatory filings for a company (name, ticker,
+      or CIK), product, agency, or regulatory topic over a specified period
+      (e.g. last 12 months, Q3 2025, November 2026, 2025, since 2024-01-01,
+      2024-01-01 to 2024-12-31). Uses US SEC EDGAR for public registrants and
+      US Federal Register (with US OpenFDA fallback) for non-SEC products and
+      concerns. Returns exact filing_count, form/document breakdowns, titles
+      newest-first, and canonical URLs.
     intents:
       - REGULATORY_FILING_MONITOR_GENERAL
     params:
@@ -39,14 +44,22 @@ endpoints:
           - name: entity
             type: string
             intents: ["*"]
-            description: Issuer name, stock ticker (e.g. TSLA, AAPL, PFE), or medicine/product name.
+            description: Issuer name, stock ticker, CIK (e.g. Tesla, TSLA, CIK 320193), or regulatory product/topic (e.g. PFAS, Ozempic).
             example: Tesla
         optional:
           - name: period
             type: string
             intents: ["*"]
-            description: Time window to search (e.g. last 12 months, last 90 days, 2026).
+            description: Inclusive time window (e.g. last 12 months, Q3 2025, November 2026, 2025, since 2024-01-01, 2024-01-01 to 2024-12-31).
             example: last 12 months
+          - name: query
+            type: string
+            intents: ["*"]
+            description: Optional full natural-language question verbatim so named SEC form filters (e.g. 10-K, 10-Q, 8-K, proxy) or Federal Register constraints are preserved.
+          - name: forms
+            type: string
+            intents: ["*"]
+            description: Optional comma-separated SEC form types to restrict the count (e.g. 10-K,10-Q,8-K).
 
 semantics:
   signal_mapping:
@@ -62,10 +75,10 @@ intent_mapping:
     input:
       entity:
         from: entity
-        how: "Issuer legal name, ticker symbol, or regulated product/drug name."
+        how: "Issuer legal name, ticker symbol, CIK, or regulated product/topic."
       period:
         from: period
-        how: "Lookback window or year (e.g. last 12 months, last 90 days, 2026)."
+        how: "Inclusive date window as asked (e.g. last 12 months, Q3 2025, November 2026, 2025, since 2024-01-01)."
     output:
       entity:
         path: entity

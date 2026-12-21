@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { computePeriodCutoff } from "../src/miners/filings.ts";
+import { computePeriodCutoff, extractFormFilters } from "../src/miners/filings.ts";
 import { resolveCountryIso3, resolveIndicatorSpec } from "../src/miners/macro.ts";
 import { sanitizeDomain, sanitizeRecordType } from "../src/miners/dns.ts";
 import { validateMinerYaml } from "../src/scripts/yaml-hash.ts";
@@ -37,14 +37,44 @@ describe("Wave 3 deterministic helpers & YAML contracts", () => {
       startDate: "2026-09-21",
       endDate: "2026-12-20",
     });
+    assert.deepEqual(computePeriodCutoff("last 2 weeks", fixedNow), {
+      startDate: "2026-12-06",
+      endDate: "2026-12-20",
+    });
     assert.deepEqual(computePeriodCutoff("2025", fixedNow), {
       startDate: "2025-01-01",
       endDate: "2025-12-31",
+    });
+    assert.deepEqual(computePeriodCutoff("Q3 2025", fixedNow), {
+      startDate: "2025-07-01",
+      endDate: "2025-09-30",
+    });
+    assert.deepEqual(computePeriodCutoff("2025-Q1", fixedNow), {
+      startDate: "2025-01-01",
+      endDate: "2025-03-31",
+    });
+    assert.deepEqual(computePeriodCutoff("November 2026", fixedNow), {
+      startDate: "2026-11-01",
+      endDate: "2026-11-30",
+    });
+    assert.deepEqual(computePeriodCutoff("2024-01-01 to 2024-12-31", fixedNow), {
+      startDate: "2024-01-01",
+      endDate: "2024-12-31",
+    });
+    assert.deepEqual(computePeriodCutoff("since 2024-06-01", fixedNow), {
+      startDate: "2024-06-01",
+      endDate: "2026-12-20",
     });
     assert.deepEqual(computePeriodCutoff("YTD", fixedNow), {
       startDate: "2026-01-01",
       endDate: "2026-12-20",
     });
+  });
+
+  it("extracts explicit SEC form filters from forms param and query text", () => {
+    assert.deepEqual(extractFormFilters("10-K, 8-K"), ["10-K", "8-K"]);
+    assert.deepEqual(extractFormFilters(undefined, "How many 10-Q and proxy statements did Apple file?"), ["10-Q", "DEF 14A"]);
+    assert.deepEqual(extractFormFilters(undefined, "All filings for Boeing in Q3 2025"), []);
   });
 
   it("sanitizes domains and DNS record types strictly", () => {

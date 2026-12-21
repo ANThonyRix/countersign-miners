@@ -319,8 +319,13 @@ export function createMinerServer(screener = SanctionsScreener.fromFile(SANCTION
         const body = method === "POST" ? await readBody(req) : {};
         const entity = paramStr(url, body, "entity", "company", "ticker", "issuer", "query");
         const period = paramStr(url, body, "period", "window", "range") || "last 12 months";
+        const query = paramStr(url, body, "query", "question", "prompt");
+        const forms = paramStr(url, body, "forms", "form", "form_types");
         if (!entity) return sendJson(res, 400, { error: "Missing required parameter: entity" });
-        const result = await monitorRegulatoryFilings(entity, period);
+        const result = await monitorRegulatoryFilings(entity, period, {
+          query: query || undefined,
+          forms: forms || undefined,
+        });
         return sendJson(res, 200, result);
       }
 

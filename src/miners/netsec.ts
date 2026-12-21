@@ -242,6 +242,73 @@ export interface CveLookupResult {
   answer: string;
 }
 
+interface MitreCveMetric {
+  cvssV4_0?: { baseScore?: number; baseSeverity?: string; vectorString?: string };
+  cvssV3_1?: { baseScore?: number; baseSeverity?: string; vectorString?: string };
+  cvssV3_0?: { baseScore?: number; baseSeverity?: string; vectorString?: string };
+  cvssV2_0?: { baseScore?: number; vectorString?: string };
+}
+
+interface MitreCveResponse {
+  cveMetadata?: { cveId?: string; datePublished?: string };
+  containers?: {
+    cna?: {
+      descriptions?: Array<{ lang?: string; value?: string }>;
+      metrics?: MitreCveMetric[];
+      references?: Array<{ url?: string }>;
+    };
+    adp?: Array<{
+      metrics?: MitreCveMetric[];
+      references?: Array<{ url?: string }>;
+    }>;
+  };
+}
+
+function extractMitreCvss(mitre?: MitreCveResponse): { score: number; version: string; vector: string; severity: CveLookupResult["severity"] } | null {
+  if (!mitre?.containers) return null;
+  const allMetrics: MitreCveMetric[] = [
+    ...(mitre.containers.cna?.metrics ?? []),
+    ...(mitre.containers.adp ?? []).flatMap((a) => a.metrics ?? []),
+  ];
+  for (const m of allMetrics) {
+    if (m.cvssV3_1 && typeof m.cvssV3_1.baseScore === "number") {
+      return {
+        score: m.cvssV3_1.baseScore,
+        version: "3.1",
+        vector: m.cvssV3_1.vectorString ?? "",
+        severity: (m.cvssV3_1.baseSeverity?.toUpperCase() as CveLookupResult["severity"]) || severityFromScore(m.cvssV3_1.baseScore),
+      };
+    }
+  }
+  for (const m of allMetrics) {
+    if (m.cvssV4_0 && typeof m.cvssV4_0.baseScore === "number") {
+      return {
+        score: m.cvssV4_0.baseScore,
+        version: "4.0",
+        vector: m.cvssV4_0.vectorString ?? "",
+        severity: (m.cvssV4_0.baseSeverity?.toUpperCase() as CveLookupResult["severity"]) || severityFromScore(m.cvssV4_0.baseScore),
+      };
+    }
+    if (m.cvssV3_0 && typeof m.cvssV3_0.baseScore === "number") {
+      return {
+        score: m.cvssV3_0.baseScore,
+        version: "3.0",
+        vector: m.cvssV3_0.vectorString ?? "",
+        severity: (m.cvssV3_0.baseSeverity?.toUpperCase() as CveLookupResult["severity"]) || severityFromScore(m.cvssV3_0.baseScore),
+      };
+    }
+    if (m.cvssV2_0 && typeof m.cvssV2_0.baseScore === "number") {
+      return {
+        score: m.cvssV2_0.baseScore,
+        version: "2.0",
+        vector: m.cvssV2_0.vectorString ?? "",
+        severity: severityFromScore(m.cvssV2_0.baseScore),
+      };
+    }
+  }
+  return null;
+}
+
 export async function lookupCveCvss(rawCve: string): Promise<CveLookupResult> {
   const checkedAt = new Date().toISOString();
   const match = rawCve.toUpperCase().match(/CVE-\d{4}-\d{4,7}/);
@@ -250,10 +317,14 @@ export async function lookupCveCvss(rawCve: string): Promise<CveLookupResult> {
   }
   const cveId = match[0];
 
-  const [nvdRes, osvRes, epssRes, kevRes] = await Promise.all([
+  const [nvdRes, mitreRes, osvRes, epssRes, kevRes] = await Promise.all([
     fetchJson<NvdResponse>(
       `https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${encodeURIComponent(cveId)}`,
       { timeoutMs: 8_000, cacheTtlMs: 600_000 },
+    ),
+    fetchJson<MitreCveResponse>(
+      `https://cveawg.mitre.org/api/cve/${encodeURIComponent(cveId)}`,
+      { timeoutMs: 6_000, cacheTtlMs: 600_000 },
     ),
     fetchJson<OsvResponse>(
       `https://api.osv.dev/v1/vulns/${encodeURIComponent(cveId)}`,
@@ -271,9 +342,11 @@ export async function lookupCveCvss(rawCve: string): Promise<CveLookupResult> {
 
   const sources: string[] = [];
   const nvdCve = nvdRes.ok ? nvdRes.data?.vulnerabilities?.[0]?.cve : undefined;
+  const mitre = mitreRes.ok ? mitreRes.data : undefined;
   const osv = osvRes.ok ? osvRes.data : undefined;
 
   if (nvdCve) sources.push("NIST NVD API v2 (services.nvd.nist.gov)");
+  if (mitre?.cveMetadata?.cveId) sources.push("MITRE CVE Services API (cveawg.mitre.org)");
   if (osv?.id) sources.push("OSV.dev Vulnerability Database (api.osv.dev)");
 
   let cvssScore: number | null = null;
@@ -310,18 +383,31 @@ export async function lookupCveCvss(rawCve: string): Promise<CveLookupResult> {
     }
   }
 
+  if (cvssScore === null) {
+    const mitreCvss = extractMitreCvss(mitre);
+    if (mitreCvss) {
+      cvssScore = mitreCvss.score;
+      cvssVersion = mitreCvss.version;
+      cvssVector = mitreCvss.vector;
+      severity = mitreCvss.severity;
+    }
+  }
+
   const description =
     nvdCve?.descriptions?.find((d) => d.lang === "en")?.value ??
     nvdCve?.descriptions?.[0]?.value ??
+    mitre?.containers?.cna?.descriptions?.find((d) => d.lang?.startsWith("en"))?.value ??
+    mitre?.containers?.cna?.descriptions?.[0]?.value ??
     osv?.summary ??
     osv?.details?.slice(0, 600) ??
     "";
 
-  const publishedRaw = nvdCve?.published ?? osv?.published ?? "";
+  const publishedRaw = nvdCve?.published ?? mitre?.cveMetadata?.datePublished ?? osv?.published ?? "";
   const published = publishedRaw ? publishedRaw.slice(0, 10) : "";
 
   const refs = [
     ...(nvdCve?.references ?? []).map((r) => r.url).filter((u): u is string => Boolean(u)),
+    ...(mitre?.containers?.cna?.references ?? []).map((r) => r.url).filter((u): u is string => Boolean(u)),
     ...(osv?.references ?? []).map((r) => r.url).filter((u): u is string => Boolean(u)),
   ];
   const uniqueRefs = [...new Set(refs)].slice(0, 8);
@@ -341,15 +427,15 @@ export async function lookupCveCvss(rawCve: string): Promise<CveLookupResult> {
     : undefined;
   if (epss) sources.push("FIRST EPSS API (api.first.org)");
 
-  const found = Boolean(nvdCve || osv?.id);
+  const found = Boolean(nvdCve || mitre?.cveMetadata?.cveId || osv?.id);
   const kevNote = kevHit
-    ? ` Actively exploited in CISA KEV (added ${kevHit.dateAdded ?? "unknown"}, ransomware: ${kevHit.knownRansomwareCampaignUse ?? "Unknown"}).`
-    : " Not listed in CISA KEV.";
-  const epssNote = epss ? ` EPSS 30-day exploitation probability: ${(epss.score * 100).toFixed(2)}% (percentile ${(epss.percentile * 100).toFixed(1)}%).` : "";
+    ? ` Confirmed exploited in CISA KEV (added ${kevHit.dateAdded ?? "unknown"}).`
+    : "";
+  const epssNote = epss ? ` EPSS 30-day probability: ${(epss.score * 100).toFixed(2)}%.` : "";
 
   const answer = found
-    ? `${cveId}: CVSS v${cvssVersion || "n/a"} score ${cvssScore !== null ? cvssScore.toFixed(1) : "n/a"} (${severity}), published ${published || "unknown"}. ${description.slice(0, 260)}${description.length > 260 ? "..." : ""}${kevNote}${epssNote}`
-    : `${cveId} was not found in NIST NVD or OSV.dev.`;
+    ? `${cveId}. Severity: ${severity}. CVSS v${cvssVersion || "n/a"} base score: ${cvssScore !== null ? cvssScore.toFixed(1) : "n/a"}. Published: ${published || "unknown"}. ${description.slice(0, 260)}${description.length > 260 ? "..." : ""}${kevNote}${epssNote}`
+    : `${cveId} was not found in NIST NVD, MITRE CVE Services, or OSV.dev.`;
 
   return {
     found,
