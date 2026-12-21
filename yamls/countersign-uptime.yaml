@@ -1,0 +1,98 @@
+version: "1"
+kind: miner
+slug: countersign-uptime
+protocol: generic
+name: Countersign Live Server Uptime & API Health Monitor
+description: >
+  Direct live HTTP/HTTPS endpoint availability, DNS resolution timing, TLS
+  handshake verification, TTFB latency, and REST/JSON payload health checks
+  with strict SSRF guards rejecting private, loopback, and link-local targets.
+base_url: https://countersign.ink
+
+docs:
+  website: https://countersign.ink/miners.html
+  documentation: https://github.com/ANThonyRix/countersign-miners#countersign-uptime
+  repository: https://github.com/ANThonyRix/countersign-miners
+
+auth:
+  type: none
+
+rate_limit_per_sec: 5
+cache_ttl_sec: 30
+circuit_threshold: 5
+circuit_cooldown_seconds: 30
+
+endpoints:
+  - path: /probe
+    external_path: /api/miners/countersign-uptime/probe
+    method: GET
+    description: >
+      Execute a live synthetic HTTP/HTTPS availability probe against a public
+      URL or hostname, returning up boolean, HTTP status code, DNS latency,
+      TLS handshake latency and protocol, TTFB, redirect count, and final URL.
+    intents:
+      - SERVER_UPTIME_MONITOR_GENERAL
+    params:
+      query:
+        required:
+          - name: url
+            type: string
+            intents: ["*"]
+            description: Public URL or hostname to probe (e.g. https://countersign.ink or woolworths.com.au).
+            example: https://countersign.ink
+
+  - path: /api-health
+    external_path: /api/miners/countersign-uptime/api-health
+    method: GET
+    description: >
+      Check a public REST/JSON API endpoint for HTTP responsiveness, response
+      latency, content type, valid JSON parsing, root type, and top-level
+      schema keys.
+    intents:
+      - API_HEALTH_CHECK_GENERAL
+    params:
+      query:
+        required:
+          - name: url
+            type: string
+            intents: ["*"]
+            description: Public REST or JSON API URL to verify (e.g. https://countersign.ink/api/miners/healthz).
+            example: https://countersign.ink/api/miners/healthz
+
+semantics:
+  signal_mapping:
+    label_field: answer
+    confidence_field: confidence
+    reason_field: answer
+  supported_intents:
+    - SERVER_UPTIME_MONITOR_GENERAL
+    - API_HEALTH_CHECK_GENERAL
+
+intent_mapping:
+  SERVER_UPTIME_MONITOR_GENERAL:
+    endpoint: /probe
+    input:
+      url:
+        from: url
+        how: "Public HTTPS/HTTP URL or hostname to probe."
+    output:
+      up:
+        path: up
+      http_status:
+        path: http_status
+      ttfb_ms:
+        path: ttfb_ms
+
+  API_HEALTH_CHECK_GENERAL:
+    endpoint: /api-health
+    input:
+      url:
+        from: url
+        how: "Public REST/JSON API URL to check."
+    output:
+      healthy:
+        path: healthy
+      http_status:
+        path: http_status
+      valid_json:
+        path: valid_json

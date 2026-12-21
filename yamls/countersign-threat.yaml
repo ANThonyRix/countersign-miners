@@ -1,0 +1,121 @@
+version: "1"
+kind: miner
+slug: countersign-threat
+protocol: generic
+name: Countersign Multi-Feed Threat Intelligence, URL & IP Reputation Auditor
+description: >
+  Deterministic threat-indicator verification, URL phishing/malware verdict
+  scanning, and IP reputation scoring backed by Abuse.ch Feodo Tracker,
+  CINSscore Army, Emerging Threats Compromised IPs, OpenPhish, Phishing Army,
+  Tor Project Bulk Exit List, Spamhaus ZEN/DBL via DoH, CISA KEV, and RDAP.
+base_url: https://countersign.ink
+
+docs:
+  website: https://countersign.ink/miners.html
+  documentation: https://github.com/ANThonyRix/countersign-miners#countersign-threat
+  repository: https://github.com/ANThonyRix/countersign-miners
+
+auth:
+  type: none
+
+rate_limit_per_sec: 10
+cache_ttl_sec: 120
+circuit_threshold: 5
+circuit_cooldown_seconds: 30
+
+endpoints:
+  - path: /indicator
+    external_path: /api/miners/countersign-threat/indicator
+    method: GET
+    description: >
+      Verify whether an IP address, domain, URL, or CVE indicator is flagged
+      as malicious across live public threat-intelligence feeds, Spamhaus
+      DNSBL/DBL, Tor exit nodes, and CISA KEV.
+    intents:
+      - THREAT_INTELLIGENCE_INDICATOR
+    params:
+      query:
+        required:
+          - name: indicator
+            type: string
+            intents: ["*"]
+            description: IPv4 address, domain, URL, or CVE identifier to screen.
+            example: 185.220.101.4
+
+  - path: /url-scan
+    external_path: /api/miners/countersign-threat/url-scan
+    method: GET
+    description: >
+      Scan a URL against OpenPhish, Phishing Army, Spamhaus DBL, IP threat
+      blocklists, and structural phishing heuristics to return an exact safe
+      boolean verdict and risk signals.
+    intents:
+      - URL_SCAN_VERDICT
+    params:
+      query:
+        required:
+          - name: url
+            type: string
+            intents: ["*"]
+            description: Full HTTP or HTTPS URL to evaluate for safety.
+            example: https://countersign.ink/miners.html
+
+  - path: /ip-reputation
+    external_path: /api/miners/countersign-threat/ip-reputation
+    method: GET
+    description: >
+      Assess IPv4/IPv6 threat risk score (0-100), botnet/compromised host
+      listings, Spamhaus ZEN DNSBL status, Tor exit status, and RDAP ownership.
+    intents:
+      - THREAT_IP_REPUTATION_GENERAL
+    params:
+      query:
+        required:
+          - name: ip
+            type: string
+            intents: ["*"]
+            description: Public IPv4 or IPv6 address to assess.
+            example: 185.220.101.4
+
+semantics:
+  signal_mapping:
+    label_field: answer
+    confidence_field: confidence
+    reason_field: answer
+  supported_intents:
+    - THREAT_INTELLIGENCE_INDICATOR
+    - URL_SCAN_VERDICT
+    - THREAT_IP_REPUTATION_GENERAL
+
+intent_mapping:
+  THREAT_INTELLIGENCE_INDICATOR:
+    endpoint: /indicator
+    input:
+      indicator:
+        from: indicator
+        how: "IP address, domain, URL, or CVE ID."
+    output:
+      malicious:
+        path: malicious
+
+  URL_SCAN_VERDICT:
+    endpoint: /url-scan
+    input:
+      url:
+        from: url
+        how: "Full URL to scan for phishing or malware."
+    output:
+      safe:
+        path: safe
+
+  THREAT_IP_REPUTATION_GENERAL:
+    endpoint: /ip-reputation
+    input:
+      ip:
+        from: ip
+        how: "Public IPv4 or IPv6 address."
+    output:
+      malicious:
+        path: malicious
+      risk_score:
+        path: risk_score

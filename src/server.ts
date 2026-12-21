@@ -12,6 +12,10 @@ import { searchAcademicLiterature } from "./miners/biomed.ts";
 import { monitorRegulatoryFilings } from "./miners/filings.ts";
 import { getMacroEconomicIndicator } from "./miners/macro.ts";
 import { auditEmailSecurity, lookupDnsRecord } from "./miners/dns.ts";
+import { checkApiHealth, probeServerUptime } from "./miners/uptime.ts";
+import { assessIpReputation, checkThreatIndicator, scanUrlVerdict } from "./miners/threat.ts";
+import { getNewsHeadlines, searchNews } from "./miners/intel.ts";
+import { enrichB2bEntity } from "./miners/enrich.ts";
 import { validateMinerYaml } from "./scripts/yaml-hash.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -411,6 +415,84 @@ export function createMinerServer(screener = SanctionsScreener.fromFile(SANCTION
         const recordType = paramStr(url, body, "record_type", "type") || "MX";
         if (!domain) return sendJson(res, 400, { error: "Missing required parameter: domain" });
         const result = await auditEmailSecurity(domain, recordType);
+        return sendJson(res, 200, result);
+      }
+
+      // ── Miner 11: countersign-uptime ───────────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-uptime/probe") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const target = paramStr(url, body, "url", "host", "endpoint", "domain");
+        if (!target) return sendJson(res, 400, { error: "Missing required parameter: url" });
+        const result = await probeServerUptime(target);
+        return sendJson(res, 200, result);
+      }
+
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-uptime/api-health") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const target = paramStr(url, body, "url", "endpoint", "api_url");
+        if (!target) return sendJson(res, 400, { error: "Missing required parameter: url" });
+        const result = await checkApiHealth(target);
+        return sendJson(res, 200, result);
+      }
+
+      // ── Miner 12: countersign-threat ───────────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-threat/indicator") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const indicator = paramStr(url, body, "indicator", "ip", "domain", "url", "ioc");
+        if (!indicator) return sendJson(res, 400, { error: "Missing required parameter: indicator" });
+        const result = await checkThreatIndicator(indicator);
+        return sendJson(res, 200, result);
+      }
+
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-threat/url-scan") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const target = paramStr(url, body, "url", "link", "target");
+        if (!target) return sendJson(res, 400, { error: "Missing required parameter: url" });
+        const result = await scanUrlVerdict(target);
+        return sendJson(res, 200, result);
+      }
+
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-threat/ip-reputation") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const ip = paramStr(url, body, "ip", "indicator", "address");
+        if (!ip) return sendJson(res, 400, { error: "Missing required parameter: ip" });
+        const result = await assessIpReputation(ip);
+        return sendJson(res, 200, result);
+      }
+
+      // ── Miner 13: countersign-intel ────────────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-intel/search") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const query = paramStr(url, body, "query", "topic", "q");
+        const asOf = paramStr(url, body, "as_of", "before");
+        if (!query) return sendJson(res, 400, { error: "Missing required parameter: query" });
+        const result = await searchNews(query, asOf || undefined);
+        return sendJson(res, 200, result);
+      }
+
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-intel/headlines") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const topic = paramStr(url, body, "topic", "query", "region", "q");
+        const asOf = paramStr(url, body, "as_of", "before");
+        if (!topic) return sendJson(res, 400, { error: "Missing required parameter: topic" });
+        const result = await getNewsHeadlines(topic, asOf || undefined);
+        return sendJson(res, 200, result);
+      }
+
+      // ── Miner 14: countersign-enrich ───────────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-enrich/enrich") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const company = paramStr(url, body, "company", "domain", "name", "query");
+        if (!company) return sendJson(res, 400, { error: "Missing required parameter: company" });
+        const result = await enrichB2bEntity(company);
         return sendJson(res, 200, result);
       }
 

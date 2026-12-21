@@ -1,0 +1,70 @@
+version: "1"
+kind: miner
+slug: countersign-enrich
+protocol: generic
+name: Countersign B2B Firmographic & Shared Infrastructure Enricher
+description: >
+  Authoritative B2B company enrichment combining Wikidata structured claims,
+  GLEIF Global LEI legal identity, Wikipedia summaries, and non-invasive live
+  DoH DNS + HTTP shared SaaS/CDN/cloud dependency fingerprinting (AWS,
+  Cloudflare, Akamai, Microsoft 365, Google Workspace, Yotpo, Shopify).
+base_url: https://countersign.ink
+
+docs:
+  website: https://countersign.ink/miners.html
+  documentation: https://github.com/ANThonyRix/countersign-miners#countersign-enrich
+  repository: https://github.com/ANThonyRix/countersign-miners
+
+auth:
+  type: none
+
+rate_limit_per_sec: 5
+cache_ttl_sec: 300
+circuit_threshold: 5
+circuit_cooldown_seconds: 30
+
+endpoints:
+  - path: /enrich
+    external_path: /api/miners/countersign-enrich/enrich
+    method: GET
+    description: >
+      Enrich a company name or domain with authoritative firmographics
+      (legal name, domain, employee count, industry, headquarters, LEI) and
+      evidence-backed third-party CDN, cloud, email, and SaaS dependencies.
+    intents:
+      - B2B_IDENTITY_ENRICHMENT_GENERAL
+    params:
+      query:
+        required:
+          - name: company
+            type: string
+            intents: ["*"]
+            description: Company name, web domain, or work email to enrich (e.g. Woolworths Group or woolworths.com.au).
+            example: Woolworths Group
+
+semantics:
+  signal_mapping:
+    label_field: answer
+    confidence_field: confidence
+    reason_field: answer
+  supported_intents:
+    - B2B_IDENTITY_ENRICHMENT_GENERAL
+
+intent_mapping:
+  B2B_IDENTITY_ENRICHMENT_GENERAL:
+    endpoint: /enrich
+    input:
+      company:
+        from: company
+        how: "Company name, brand, or web domain."
+    output:
+      company:
+        path: company
+      domain:
+        path: domain
+      employee_count:
+        path: employee_count
+      industry:
+        path: industry
+      headquarters:
+        path: headquarters

@@ -337,6 +337,153 @@ const MINERS = [
       },
     ],
   },
+  {
+    slug: "countersign-uptime",
+    name: "Countersign Live Server Uptime & API Health Monitor",
+    shortTitle: "Direct DNS + TLS + HTTP/HTTPS availability probes & REST/JSON payload health",
+    description: "Real-time synthetic endpoint availability, DNS/TLS/TTFB latency measurement, and REST/JSON schema health verification with strict SSRF guards for enterprise outage and recovery monitoring.",
+    intents: ["SERVER_UPTIME_MONITOR_GENERAL", "API_HEALTH_CHECK_GENERAL"],
+    endpoints: [
+      {
+        id: "uptime-probe",
+        method: "GET",
+        path: "/api/miners/countersign-uptime/probe",
+        intent: "SERVER_UPTIME_MONITOR_GENERAL",
+        fields: [
+          { name: "url", label: "Public URL or hostname", type: "text", required: true, placeholder: "https://countersign.ink" },
+        ],
+        presets: [
+          { label: "countersign.ink", values: { url: "https://countersign.ink" } },
+          { label: "woolworths.com.au", values: { url: "https://www.woolworths.com.au" } },
+          { label: "nab.com.au", values: { url: "https://www.nab.com.au" } },
+        ],
+      },
+      {
+        id: "api-health",
+        method: "GET",
+        path: "/api/miners/countersign-uptime/api-health",
+        intent: "API_HEALTH_CHECK_GENERAL",
+        fields: [
+          { name: "url", label: "Public REST/JSON API URL", type: "text", required: true, placeholder: "https://countersign.ink/api/miners/healthz" },
+        ],
+        presets: [
+          { label: "Countersign Health API", values: { url: "https://countersign.ink/api/miners/healthz" } },
+          { label: "GitHub API Root", values: { url: "https://api.github.com" } },
+        ],
+      },
+    ],
+  },
+  {
+    slug: "countersign-threat",
+    name: "Countersign Multi-Feed Threat Intelligence, URL & IP Reputation Auditor",
+    shortTitle: "Feodo C2, CINSscore, Emerging Threats, OpenPhish, Phishing Army, Tor, Spamhaus ZEN/DBL",
+    description: "Deterministic IOC threat verification, URL phishing/malware verdict scanning, and IP reputation scoring backed by primary security feeds, Spamhaus DoH DNSBL/DBL, CISA KEV, and RDAP.",
+    intents: ["THREAT_INTELLIGENCE_INDICATOR", "URL_SCAN_VERDICT", "THREAT_IP_REPUTATION_GENERAL"],
+    endpoints: [
+      {
+        id: "threat-indicator",
+        method: "GET",
+        path: "/api/miners/countersign-threat/indicator",
+        intent: "THREAT_INTELLIGENCE_INDICATOR",
+        fields: [
+          { name: "indicator", label: "IP, domain, URL, or CVE", type: "text", required: true, placeholder: "185.220.101.4" },
+        ],
+        presets: [
+          { label: "185.220.101.4 (Tor/Abuse IP)", values: { indicator: "185.220.101.4" } },
+          { label: "CVE-2021-44228 (CISA KEV)", values: { indicator: "CVE-2021-44228" } },
+          { label: "1.1.1.1 (Clean IP)", values: { indicator: "1.1.1.1" } },
+        ],
+      },
+      {
+        id: "url-scan",
+        method: "GET",
+        path: "/api/miners/countersign-threat/url-scan",
+        intent: "URL_SCAN_VERDICT",
+        fields: [
+          { name: "url", label: "URL to scan", type: "text", required: true, placeholder: "https://countersign.ink/miners.html" },
+        ],
+        presets: [
+          { label: "countersign.ink (Safe)", values: { url: "https://countersign.ink/miners.html" } },
+          { label: "Lookalike phishing test", values: { url: "http://auspost-verify-parcel.top/login?confirm=1" } },
+        ],
+      },
+      {
+        id: "ip-reputation",
+        method: "GET",
+        path: "/api/miners/countersign-threat/ip-reputation",
+        intent: "THREAT_IP_REPUTATION_GENERAL",
+        fields: [
+          { name: "ip", label: "Public IPv4 / IPv6 address", type: "text", required: true, placeholder: "185.220.101.4" },
+        ],
+        presets: [
+          { label: "185.220.101.4 (Tor Exit)", values: { ip: "185.220.101.4" } },
+          { label: "8.8.8.8 (Google DNS)", values: { ip: "8.8.8.8" } },
+        ],
+      },
+    ],
+  },
+  {
+    slug: "countersign-intel",
+    name: "Countersign Live Global, Australian & Cyber Incident News Provider",
+    shortTitle: "Bing News RSS, BBC, Guardian AU/Tech, ABC News AU, BleepingComputer, HN (Replay-safe)",
+    description: "Timestamped global, Australian, and cybersecurity news search and headline feeds supporting optional as_of UTC cutoffs for leak-free historical Replay analysis.",
+    intents: ["NEWS_SEARCH_GENERAL", "NEWS_HEADLINES_GENERAL"],
+    endpoints: [
+      {
+        id: "news-search",
+        method: "GET",
+        path: "/api/miners/countersign-intel/search",
+        intent: "NEWS_SEARCH_GENERAL",
+        fields: [
+          { name: "query", label: "Search query", type: "text", required: true, placeholder: "Australia cybersecurity" },
+          { name: "as_of", label: "Optional as_of ISO cutoff (Replay)", type: "text", required: false, placeholder: "" },
+        ],
+        presets: [
+          { label: "Australia cybersecurity", values: { query: "Australia cybersecurity", as_of: "" } },
+          { label: "Woolworths Australia", values: { query: "Woolworths Australia", as_of: "" } },
+          { label: "Ransomware critical infrastructure", values: { query: "ransomware critical infrastructure", as_of: "" } },
+        ],
+      },
+      {
+        id: "news-headlines",
+        method: "GET",
+        path: "/api/miners/countersign-intel/headlines",
+        intent: "NEWS_HEADLINES_GENERAL",
+        fields: [
+          { name: "topic", label: "Topic or region", type: "text", required: true, placeholder: "cybersecurity Australia" },
+          { name: "as_of", label: "Optional as_of ISO cutoff (Replay)", type: "text", required: false, placeholder: "" },
+        ],
+        presets: [
+          { label: "Cybersecurity Australia", values: { topic: "cybersecurity Australia", as_of: "" } },
+          { label: "Technology", values: { topic: "technology", as_of: "" } },
+          { label: "World Business", values: { topic: "world business", as_of: "" } },
+        ],
+      },
+    ],
+  },
+  {
+    slug: "countersign-enrich",
+    name: "Countersign B2B Firmographic & Shared Infrastructure Enricher",
+    shortTitle: "Wikidata + GLEIF LEI firmographics + live DNS/HTTP shared SaaS & CDN fingerprinting",
+    description: "Enriches company names or domains with authoritative firmographics (legal name, HQ, industry, headcount, LEI) plus evidence-backed third-party CDN, cloud, email, and SaaS dependencies.",
+    intents: ["B2B_IDENTITY_ENRICHMENT_GENERAL"],
+    endpoints: [
+      {
+        id: "b2b-enrich",
+        method: "GET",
+        path: "/api/miners/countersign-enrich/enrich",
+        intent: "B2B_IDENTITY_ENRICHMENT_GENERAL",
+        fields: [
+          { name: "company", label: "Company name or web domain", type: "text", required: true, placeholder: "Woolworths Group" },
+        ],
+        presets: [
+          { label: "Woolworths Group (AU)", values: { company: "Woolworths Group" } },
+          { label: "National Australia Bank", values: { company: "National Australia Bank" } },
+          { label: "Stripe (stripe.com)", values: { company: "stripe.com" } },
+        ],
+      },
+    ],
+  },
 ];
 
 const state = {
@@ -584,6 +731,35 @@ function summarizeResponse(ep, data) {
     const p = String(data.posture ?? "unverified");
     const cls = p === "strong" ? "ok" : p === "moderate" ? "warn" : "err";
     return { cls, pill: `${data.lookup_ok ? "NOERROR" : data.dns_status_name} · ${p.toUpperCase()}`, text: data.answer ?? "Email audit completed." };
+  }
+  if (ep.id === "uptime-probe") {
+    const cls = data.up ? "ok" : data.status_class === "degraded" ? "warn" : "err";
+    return { cls, pill: `${data.up ? "UP" : "DOWN"} · HTTP ${data.http_status ?? "ERR"} (${data.total_ms} ms)`, text: data.answer ?? "Uptime probe completed." };
+  }
+  if (ep.id === "api-health") {
+    return { cls: data.healthy ? "ok" : "err", pill: `${data.healthy ? "HEALTHY" : "UNHEALTHY"} · ${data.valid_json ? "JSON" : "RAW"} (${data.response_ms} ms)`, text: data.answer ?? "API health check completed." };
+  }
+  if (ep.id === "threat-indicator") {
+    return { cls: data.malicious ? "err" : "ok", pill: `${data.malicious ? "MALICIOUS" : "CLEAN"} · ${data.risk_score}/100`, text: data.answer ?? "Threat check completed." };
+  }
+  if (ep.id === "url-scan") {
+    const cls = data.safe ? "ok" : data.verdict === "suspicious" ? "warn" : "err";
+    return { cls, pill: `${String(data.verdict ?? (data.safe ? "SAFE" : "UNSAFE")).toUpperCase()} · ${data.risk_score}/100`, text: data.answer ?? "URL scan completed." };
+  }
+  if (ep.id === "ip-reputation") {
+    return { cls: data.malicious ? "err" : "ok", pill: `${String(data.risk_level ?? "CLEAN").toUpperCase()} · ${data.risk_score}/100`, text: data.answer ?? "IP reputation completed." };
+  }
+  if (ep.id === "news-search") {
+    const n = data.result_count ?? 0;
+    return { cls: n > 0 ? "ok" : "warn", pill: `${n} ARTICLES`, text: data.answer ?? "News search completed." };
+  }
+  if (ep.id === "news-headlines") {
+    const n = data.headlines?.length ?? 0;
+    return { cls: n > 0 ? "ok" : "warn", pill: `${n} HEADLINES`, text: data.answer ?? "Headlines fetched." };
+  }
+  if (ep.id === "b2b-enrich") {
+    const v = data.detected_saas_vendors?.length ?? 0;
+    return { cls: data.domain || data.headquarters !== "Unverified" ? "ok" : "warn", pill: `${data.domain || data.company} · ${v} INFRA`, text: data.answer ?? "Enrichment completed." };
   }
   return { cls: "ok", pill: "OK", text: "Completed." };
 }
