@@ -187,6 +187,11 @@ export function domainMatchesSet(domain: string, set: Set<string>): boolean {
   return false;
 }
 
+export async function prewarmThreatFeeds(): Promise<number> {
+  const bundle = await loadThreatFeeds();
+  return bundle.loadedFeeds.length;
+}
+
 async function loadThreatFeeds(): Promise<ThreatFeedBundle> {
   const cached = getCached<ThreatFeedBundle>(FEED_CACHE_KEY);
   if (cached) return cached;

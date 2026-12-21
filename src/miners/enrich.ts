@@ -435,15 +435,27 @@ export async function enrichB2bEntity(rawCompany: string): Promise<B2bEnrichment
 
   let legalName: string | null = null;
   if (gleifRes.ok && gleifRes.data?.data?.length) {
-    sources.push("GLEIF Global LEI Index (api.gleif.org)");
-    const active = gleifRes.data.data.find((d) => d.attributes?.entity?.status === "ACTIVE") ?? gleifRes.data.data[0]!;
-    lei = lei ?? active.id ?? null;
-    legalName = active.attributes?.entity?.legalName?.name ?? null;
-    const hqAddr = active.attributes?.entity?.headquartersAddress;
-    if (!headquarters && hqAddr) {
-      headquarters = [hqAddr.city, hqAddr.region, hqAddr.country].filter(Boolean).join(", ");
+    const qTokens = searchTerm.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter((t) => t.length >= 2);
+    const ranked = gleifRes.data.data
+      .map((d) => {
+        const name = (d.attributes?.entity?.legalName?.name ?? "").toLowerCase();
+        const overlap = qTokens.filter((t) => name.includes(t)).length;
+        const activeBonus = d.attributes?.entity?.status === "ACTIVE" ? 1 : 0;
+        return { d, score: overlap * 10 + activeBonus };
+      })
+      .sort((a, b) => b.score - a.score);
+    const bestGleif = ranked[0];
+    if (bestGleif && bestGleif.score >= Math.max(10, Math.ceil(qTokens.length * 0.6) * 10)) {
+      sources.push("GLEIF Global LEI Index (api.gleif.org)");
+      const active = bestGleif.d;
+      lei = lei ?? active.id ?? null;
+      legalName = active.attributes?.entity?.legalName?.name ?? null;
+      const hqAddr = active.attributes?.entity?.headquartersAddress;
+      if (!headquarters && hqAddr) {
+        headquarters = [hqAddr.city, hqAddr.region, hqAddr.country].filter(Boolean).join(", ");
+      }
+      if (!country && hqAddr?.country) country = hqAddr.country;
     }
-    if (!country && hqAddr?.country) country = hqAddr.country;
   }
 
   if (!industry && wdDesc) {

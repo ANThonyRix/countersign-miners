@@ -13,7 +13,7 @@ import { monitorRegulatoryFilings } from "./miners/filings.ts";
 import { getMacroEconomicIndicator } from "./miners/macro.ts";
 import { auditEmailSecurity, lookupDnsRecord } from "./miners/dns.ts";
 import { checkApiHealth, probeServerUptime } from "./miners/uptime.ts";
-import { assessIpReputation, checkThreatIndicator, scanUrlVerdict } from "./miners/threat.ts";
+import { assessIpReputation, checkThreatIndicator, prewarmThreatFeeds, scanUrlVerdict } from "./miners/threat.ts";
 import { getNewsHeadlines, searchNews } from "./miners/intel.ts";
 import { enrichB2bEntity } from "./miners/enrich.ts";
 import { validateMinerYaml } from "./scripts/yaml-hash.ts";
@@ -525,6 +525,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(`Countersign Miners listening on http://${HOST}:${PORT}`);
     console.log(`Sanctions index ready: ${screener.isReady()} (${screener.stats().total_records} records)`);
     void ensureSanctionsIndex(screener);
+    void prewarmThreatFeeds().then((n) => console.log(`[countersign-miners] prewarmed ${n} threat-intelligence feeds`)).catch(() => {});
     // Refresh official government sanctions lists every 24 hours.
     setInterval(() => {
       syncOfficialSanctions(SANCTIONS_FILE)

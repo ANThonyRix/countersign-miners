@@ -123,27 +123,27 @@ export async function resolveAndGuardPublicHost(host: string): Promise<{ ip: str
   }
   const t0 = performance.now();
   let addresses: string[] = [];
-  const [cfDoh, gDoh] = await Promise.all([
-    fetchJson<{ Status: number; Answer?: Array<{ type: number; data: string }> }>(
-      `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(clean)}&type=A`,
-      { headers: { accept: "application/dns-json" }, timeoutMs: 6_000, cacheTtlMs: 60_000 },
-    ),
-    fetchJson<{ Status: number; Answer?: Array<{ type: number; data: string }> }>(
-      `https://dns.google/resolve?name=${encodeURIComponent(clean)}&type=A`,
-      { timeoutMs: 6_000, cacheTtlMs: 60_000 },
-    ),
-  ]);
-  const dohRes = cfDoh.ok && cfDoh.data?.Status === 0 ? cfDoh.data : gDoh.ok && gDoh.data?.Status === 0 ? gDoh.data : null;
-  if (dohRes?.Answer) {
-    addresses = dohRes.Answer.filter((a) => a.type === 1 && net.isIP(a.data)).map((a) => a.data);
+  try {
+    const resolved = await dns.resolve4(clean);
+    // Ignore local Windows Proxifier virtual loopback mappings (127.235.x.x) and use DoH instead
+    if (resolved.length && !resolved.every((ip) => ip.startsWith("127.235."))) {
+      addresses = resolved;
+    }
+  } catch {
+    // Fall back to DoH
   }
   if (!addresses.length) {
-    try {
-      addresses = await dns.resolve4(clean);
-    } catch {
-      const records = await dns.lookup(clean, { all: true });
-      addresses = records.map((r) => r.address);
+    const doh = await fetchJson<{ Status: number; Answer?: Array<{ type: number; data: string }> }>(
+      `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(clean)}&type=A`,
+      { headers: { accept: "application/dns-json" }, timeoutMs: 3_000, cacheTtlMs: 60_000 },
+    );
+    if (doh.ok && doh.data?.Status === 0 && doh.data.Answer) {
+      addresses = doh.data.Answer.filter((a) => a.type === 1 && net.isIP(a.data)).map((a) => a.data);
     }
+  }
+  if (!addresses.length) {
+    const records = await dns.lookup(clean, { all: true });
+    addresses = records.map((r) => r.address);
   }
   const dnsMs = Math.round(performance.now() - t0);
   if (!addresses.length) {
