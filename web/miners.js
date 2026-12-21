@@ -53,9 +53,8 @@ const MINERS = [
           { name: "name", label: "Person, company, vessel, or wallet address", type: "text", required: true, placeholder: "Rosoboronexport" },
         ],
         presets: [
-          { label: "Rosoboronexport (EN)", values: { name: "Rosoboronexport" } },
-          { label: "Рособоронэкспорт (RU)", values: { name: "Рособоронэкспорт" } },
-          { label: "Haqqani Network (UN/UK)", values: { name: "Haqqani Network" } },
+          { label: "Haqqani Network (UN/UK/OFAC)", values: { name: "Haqqani Network" } },
+          { label: "Rosoboronexport (OFAC)", values: { name: "Rosoboronexport" } },
           { label: "Schaeffler AG (clean)", values: { name: "Schaeffler AG" } },
         ],
       },
@@ -707,6 +706,15 @@ $("copy-sha-btn").addEventListener("click", async () => {
   } catch {
     btn.textContent = "Copy failed";
   }
+});
+
+document.querySelectorAll(".chapter-btn[data-seek]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const video = $("demo-video");
+    if (!video) return;
+    video.currentTime = Number(btn.dataset.seek || 0);
+    video.play().catch(() => {});
+  });
 });
 
 renderAll();

@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { corporateRegistryLookup, verifyVendor } from "./miners/registry.ts";
@@ -153,6 +153,54 @@ export function createMinerServer(screener = SanctionsScreener.fromFile(SANCTION
           "cache-control": "no-cache",
         });
         return method === "HEAD" ? res.end() : res.end(bytes);
+      }
+
+      // Serve static walkthrough media at /miners/media/<file> with HTTP Range support for MP4 seeking
+      const mediaMatch = p.match(/^\/miners\/media\/([a-z0-9-]+\.(mp4|jpg))$/);
+      if ((method === "GET" || method === "HEAD") && mediaMatch) {
+        const mediaFile = path.join(WEB_DIR, "media", mediaMatch[1]);
+        if (!existsSync(mediaFile)) {
+          res.writeHead(404, { ...SECURITY_HEADERS, "content-type": "text/plain" });
+          return res.end("media file not found");
+        }
+        const stat = statSync(mediaFile);
+        const ext = mediaMatch[2];
+        const contentType = ext === "mp4" ? "video/mp4" : "image/jpeg";
+        const range = req.headers.range;
+        if (range && ext === "mp4") {
+          const m = range.match(/^bytes=(\d*)-(\d*)$/);
+          if (!m) {
+            res.writeHead(416, { ...SECURITY_HEADERS, "content-range": `bytes */${stat.size}` });
+            return res.end();
+          }
+          const start = m[1] ? Number(m[1]) : Math.max(0, stat.size - Number(m[2]));
+          const end = m[2] && m[1] ? Math.min(Number(m[2]), stat.size - 1) : stat.size - 1;
+          if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= stat.size) {
+            res.writeHead(416, { ...SECURITY_HEADERS, "content-range": `bytes */${stat.size}` });
+            return res.end();
+          }
+          res.writeHead(206, {
+            ...SECURITY_HEADERS,
+            "content-type": contentType,
+            "accept-ranges": "bytes",
+            "content-range": `bytes ${start}-${end}/${stat.size}`,
+            "content-length": end - start + 1,
+            "cache-control": "public, max-age=3600",
+          });
+          if (method === "HEAD") return res.end();
+          createReadStream(mediaFile, { start, end }).pipe(res);
+          return;
+        }
+        res.writeHead(200, {
+          ...SECURITY_HEADERS,
+          "content-type": contentType,
+          "accept-ranges": "bytes",
+          "content-length": stat.size,
+          "cache-control": "public, max-age=3600",
+        });
+        if (method === "HEAD") return res.end();
+        createReadStream(mediaFile).pipe(res);
+        return;
       }
 
       // Serve raw YAML bytes at /miners/<slug>.yaml (exact bytes hashed on-chain)
