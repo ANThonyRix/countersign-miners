@@ -643,7 +643,7 @@ function resetOutput() {
   pill.className = "verdict-pill";
   pill.textContent = "Ready";
   $("output-summary").textContent = "Run a live request or choose a preset to verify actual output against upstream sources.";
-  $("output-json").textContent = "// Live JSON response matching Telegraph V2 intent_mapping will appear here.";
+  $("output-json").textContent = "// Live JSON response matching Telegraph intent_mapping will appear here.";
   $("run-meta").textContent = "";
 }
 

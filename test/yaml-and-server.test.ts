@@ -43,7 +43,7 @@ describe("HTTP Miner server endpoints", () => {
 
       const uiRes = await fetch(`${base}/miners.html`);
       assert.equal(uiRes.status, 200);
-      assert.ok((await uiRes.text()).includes("Countersign Miners for Telegraph V2"));
+      assert.ok((await uiRes.text()).includes("Countersign Miners for Telegraph"));
 
       const cssRes = await fetch(`${base}/miners/miners.css`);
       assert.equal(cssRes.status, 200);
