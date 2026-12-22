@@ -103,6 +103,11 @@ export function createMinerServer(screener = SanctionsScreener.fromFile(SANCTION
       return res.end();
     }
 
+    if (p.startsWith("/api/miners/") && p !== "/api/miners/healthz" && p !== "/api/miners/catalog") {
+      const qs = url.search ? url.search.slice(0, 140) : "";
+      console.log(`[req] ${method} ${p}${qs}`);
+    }
+
     try {
       // Health check
       if ((method === "GET" || method === "HEAD") && (p === "/healthz" || p === "/api/miners/healthz")) {

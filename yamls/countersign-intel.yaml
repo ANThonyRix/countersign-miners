@@ -2,13 +2,13 @@ version: "1"
 kind: miner
 slug: countersign-intel
 protocol: generic
-name: Countersign Live Global, Australian & Cyber Incident News Provider
+name: Countersign Live Global, Australian & Cyber Incident News Search
 description: >
-  Timestamped multi-source news search and relevance-ranked headline
-  aggregation across Google News RSS, Bing News RSS, BBC World/Business/Tech,
-  Al Jazeera, DW English, The Guardian World/Tech/Australia, ABC News
-  Australia, BleepingComputer, and Hacker News Algolia, with strict topic
-  relevance filtering and optional as_of cutoffs for leak-free Replay analysis.
+  Timestamped multi-source news article search across Bing News RSS, Google
+  News RSS, BBC World/Business/Tech, Al Jazeera, DW English, The Guardian
+  World/Tech/Australia, ABC News Australia, BleepingComputer, and Hacker News
+  Algolia, with strict topic relevance filtering, direct publisher attribution,
+  and optional as_of cutoffs for leak-free historical Replay analysis.
 base_url: https://countersign.ink
 
 docs:
@@ -31,7 +31,8 @@ endpoints:
     description: >
       Search recent news coverage for an entity, incident, or topic across
       authoritative global, Australian, and cybersecurity feeds, returning
-      timestamped articles, source URLs, result count, and an 80-character brief.
+      dated articles, publisher names, direct URLs, result count, and an
+      80-character plain-sentence brief.
     intents:
       - NEWS_SEARCH_GENERAL
     params:
@@ -49,29 +50,6 @@ endpoints:
             description: Optional ISO-8601 UTC cutoff timestamp for historical Replay filtering.
             example: 2026-12-21T23:59:59Z
 
-  - path: /headlines
-    external_path: /api/miners/countersign-intel/headlines
-    method: GET
-    description: >
-      Retrieve current top news headlines and aligned source URLs for a topic
-      or region, returning headlines list, urls list, window, and top_headline.
-    intents:
-      - NEWS_HEADLINES_GENERAL
-    params:
-      query:
-        required:
-          - name: topic
-            type: string
-            intents: ["*"]
-            description: Topic or region for current headlines (e.g. cybersecurity, Australia, technology).
-            example: cybersecurity Australia
-        optional:
-          - name: as_of
-            type: string
-            intents: ["*"]
-            description: Optional ISO-8601 UTC cutoff timestamp for historical Replay filtering.
-            example: 2026-12-21T23:59:59Z
-
 semantics:
   signal_mapping:
     label_field: answer
@@ -79,17 +57,15 @@ semantics:
     reason_field: answer
   supported_intents:
     - NEWS_SEARCH_GENERAL
-    - NEWS_HEADLINES_GENERAL
 
 input_schema:
   type: object
+  required:
+    - query
   properties:
     query:
       type: string
       description: Topic, entity, or event keywords to search.
-    topic:
-      type: string
-      description: Topic or region for current headlines.
     as_of:
       type: string
       description: Optional ISO-8601 UTC cutoff timestamp for Replay filtering.
@@ -106,20 +82,6 @@ output_schema:
       items:
         type: string
     brief:
-      type: string
-    topic:
-      type: string
-    headlines:
-      type: array
-      items:
-        type: string
-    urls:
-      type: array
-      items:
-        type: string
-    window:
-      type: string
-    top_headline:
       type: string
     confidence:
       type: number
@@ -140,21 +102,3 @@ intent_mapping:
         path: sources
       brief:
         path: brief
-
-  NEWS_HEADLINES_GENERAL:
-    endpoint: /headlines
-    input:
-      topic:
-        from: topic
-        how: "Topic or region for current headlines."
-    output:
-      topic:
-        path: topic
-      headlines:
-        path: headlines
-      urls:
-        path: urls
-      window:
-        path: window
-      top_headline:
-        path: top_headline

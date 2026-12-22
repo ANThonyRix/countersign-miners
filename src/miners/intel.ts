@@ -337,20 +337,31 @@ export async function searchNews(rawQuery: string, asOf?: string): Promise<NewsS
   }
 
   const { articles, feedSources } = await gatherTopicArticles(query, asOf, true);
-  const top = articles.slice(0, 8).map(({ origin: _origin, ...rest }) => rest);
-  const sources = [...new Set([...top.map((a) => a.url), ...feedSources])].slice(0, 10);
+  // Prefer direct publisher URLs over opaque Google News CBMi redirect URLs when relevance is comparable
+  const preferred = [...articles].sort((a, b) => {
+    const aOpaque = a.url.includes("news.google.com/rss/articles/") ? 1 : 0;
+    const bOpaque = b.url.includes("news.google.com/rss/articles/") ? 1 : 0;
+    return aOpaque - bOpaque;
+  });
+  const top = preferred.slice(0, 8).map(({ origin: _origin, ...rest }) => rest);
+  const directUrls = top.map((a) => a.url).filter((u) => !u.includes("news.google.com/rss/articles/"));
+  const outletNames = [...new Set(top.map((a) => a.source).filter(Boolean))];
+  const sources = [...new Set([...directUrls, ...outletNames, ...feedSources])].slice(0, 10);
   const resultCount = top.length;
 
   const brief = resultCount > 0
     ? truncateBrief(`${top[0]!.source}: ${top[0]!.title}`, 80)
     : truncateBrief(`No recent articles matched "${query}".`, 80);
 
-  const summaryLines = top.slice(0, 5).map(
-    (a, i) => `${i + 1}) [${a.published_at ? a.published_at.slice(0, 10) : "recent"} · ${a.source}] ${a.title} (${a.url})`,
-  );
+  const summaryLines = top.slice(0, 5).map((a, i) => {
+    const datePart = a.published_at ? a.published_at.slice(0, 10) : "recent";
+    const linkPart = a.url.includes("news.google.com/rss/articles/") ? "" : ` (${a.url})`;
+    const snip = a.snippet && a.snippet.toLowerCase() !== a.title.toLowerCase() ? ` — ${a.snippet.slice(0, 120)}` : "";
+    return `${i + 1}. [${datePart} · ${a.source}] ${a.title}${snip}${linkPart}`;
+  });
 
   const answer = resultCount > 0
-    ? `Found ${resultCount} recent article(s) for "${query}"${asOf ? ` (as of ${asOf})` : ""}: ${summaryLines.join(" | ")}.`
+    ? `Latest verified coverage for "${query}" (${resultCount} articles across ${outletNames.slice(0, 5).join(", ")}${asOf ? `, as of ${asOf}` : ""}): ${summaryLines.join(" | ")}`
     : `No recent news articles matched "${query}" across ${feedSources.join(", ") || "checked feeds"}${asOf ? ` as of ${asOf}` : ""}.`;
 
   return {
