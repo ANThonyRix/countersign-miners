@@ -4,10 +4,11 @@ slug: countersign-intel
 protocol: generic
 name: Countersign Live Global, Australian & Cyber Incident News Provider
 description: >
-  Timestamped multi-source news search and headline aggregation across Bing
-  News RSS, BBC World/Business/Technology, The Guardian World/Tech/Australia,
-  ABC News Australia, BleepingComputer, and Hacker News Algolia, with optional
-  as_of timestamp filtering for leak-free historical Replay analysis.
+  Timestamped multi-source news search and relevance-ranked headline
+  aggregation across Google News RSS, Bing News RSS, BBC World/Business/Tech,
+  Al Jazeera, DW English, The Guardian World/Tech/Australia, ABC News
+  Australia, BleepingComputer, and Hacker News Algolia, with strict topic
+  relevance filtering and optional as_of cutoffs for leak-free Replay analysis.
 base_url: https://countersign.ink
 
 docs:

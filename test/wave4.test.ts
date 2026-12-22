@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isPrivateIp, normalizePublicUrl } from "../src/miners/uptime.ts";
 import { classifyIndicator, domainMatchesSet, evaluateUrlHeuristics } from "../src/miners/threat.ts";
-import { filterArticlesAsOf, parseRssItems, truncateBrief } from "../src/miners/intel.ts";
+import { filterArticlesAsOf, parseRssItems, rankArticles, tokenizeTopic, truncateBrief } from "../src/miners/intel.ts";
 import { detectDependenciesFromEvidence, extractDomainHint, pickBestWikidataCandidate } from "../src/miners/enrich.ts";
 import { validateMinerYaml } from "../src/scripts/yaml-hash.ts";
 
@@ -74,6 +74,16 @@ describe("Wave 4 Cascade miners — deterministic helpers, SSRF guards & YAML co
 
     const brief = truncateBrief("A".repeat(120), 80);
     assert.ok(brief.length <= 80);
+
+    // Ensure on-topic headlines ALWAYS outrank fresher unrelated publisher headlines
+    const ranked = rankArticles(
+      [
+        { title: "Local football transfer rumor", url: "https://ex/1", source: "BBC", published_at: "2026-12-22T06:00:00Z", snippet: "", origin: "publisher" },
+        { title: "Australia cybersecurity crisis hits retail supply chains", url: "https://ex/2", source: "ABC AU", published_at: "2026-12-21T10:00:00Z", snippet: "", origin: "search" },
+      ],
+      tokenizeTopic("cybersecurity Australia"),
+    );
+    assert.equal(ranked[0]!.url, "https://ex/2");
   });
 
   it("extracts domain hints and fingerprints shared SaaS/CDN dependencies from real evidence", () => {
