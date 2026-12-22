@@ -28,6 +28,7 @@ Each Miner connects distinct authoritative public registries, scientific/biomedi
 - **Day 1 Baseline (2026-12-19, Epoch 227, `$0.03`):** Three paid Mission 16 queries documenting single-list sanctions and LLM reconciliation bugs — [`evidence/mcp-mission-16-baseline.md`](evidence/mcp-mission-16-baseline.md) and [`evidence/mcp-mission-16-baseline-2026-12-19.json`](evidence/mcp-mission-16-baseline-2026-12-19.json).
 - **Day 2 Live Miner Calls (2026-12-20, Epoch 234, `$0.03`):** Three paid `telegraph_ask_miner` calls against active `countersign-fx` (`#6594`) plus 48/48 admitted Track 2 Evaluation Pool Material summary — [`evidence/mcp-day2-live-2026-12-20.md`](evidence/mcp-day2-live-2026-12-20.md).
 - **Day 3 Live Miner Calls (2026-12-21, Epoch 241, `$0.06`):** Six paid `telegraph_ask_miner` calls across `#6515`, `#6516`, `#6517`, `#6595`, `#6632`, `#6634` — [`evidence/mcp-day3-live-2026-12-21.md`](evidence/mcp-day3-live-2026-12-21.md).
+- **Day 4 Live Miner & Cascade Calls (2026-12-22, Epoch 249, `$0.05`):** Five paid `telegraph_ask_miner` calls across `#6760 countersign-uptime`, `#6763 countersign-enrich` (National Australia Bank + Akamai/M365 fingerprint), `#6635 countersign-dns` (`nab.com.au` MX/SPF/DMARC), `#6633 countersign-filings` (`Tesla` 69 SEC filings), and `#6596 countersign-maritime` (completing 12/12 LIVE miner MCP receipt coverage across 4 UTC days) — [`evidence/mcp-day4-live-2026-12-22.md`](evidence/mcp-day4-live-2026-12-22.md).
 
 ## Quickstart & Reproduction
 
