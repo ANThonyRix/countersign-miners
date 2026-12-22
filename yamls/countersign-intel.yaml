@@ -81,6 +81,49 @@ semantics:
     - NEWS_SEARCH_GENERAL
     - NEWS_HEADLINES_GENERAL
 
+input_schema:
+  type: object
+  properties:
+    query:
+      type: string
+      description: Topic, entity, or event keywords to search.
+    topic:
+      type: string
+      description: Topic or region for current headlines.
+    as_of:
+      type: string
+      description: Optional ISO-8601 UTC cutoff timestamp for Replay filtering.
+
+output_schema:
+  type: object
+  properties:
+    answer:
+      type: string
+    result_count:
+      type: integer
+    sources:
+      type: array
+      items:
+        type: string
+    brief:
+      type: string
+    topic:
+      type: string
+    headlines:
+      type: array
+      items:
+        type: string
+    urls:
+      type: array
+      items:
+        type: string
+    window:
+      type: string
+    top_headline:
+      type: string
+    confidence:
+      type: number
+
 intent_mapping:
   NEWS_SEARCH_GENERAL:
     endpoint: /search
