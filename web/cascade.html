@@ -239,12 +239,26 @@
         <section class="panel" id="contract-panel" aria-labelledby="contract-heading" hidden>
           <div class="panel-head">
             <div>
-              <h2 id="contract-heading">Contractual Exposure (Go Hard Sensei #6893)</h2>
-              <p class="panel-sub">Live evaluation of supplied SLA clauses via <code>sensei-contract-triggers</code>.</p>
+              <h2 id="contract-heading">Contractual Exposure (Go Hard Sensei #6893 &amp; #7040)</h2>
+              <p id="contract-disclaimer" class="panel-sub">Live evaluation of supplied SLA clauses via <code>/contract-triggers</code> and <code>/disruption-cost</code> (24h / 7d / 30d).</p>
             </div>
             <span id="contract-verdict" class="pill pill-neutral">—</span>
           </div>
           <p id="contract-summary" class="impact-text"></p>
+          <div class="table-wrap" id="contract-cost-wrap" hidden>
+            <table class="compact-table">
+              <thead>
+                <tr>
+                  <th>Outage Length</th>
+                  <th>Amount Owed</th>
+                  <th>Cap Reached</th>
+                  <th>Can Terminate</th>
+                </tr>
+              </thead>
+              <tbody id="contract-cost-tbody"></tbody>
+            </table>
+          </div>
+          <p id="contract-missing" class="source-line" hidden></p>
           <ul id="contract-obligations" class="tight-list"></ul>
         </section>
       </div>

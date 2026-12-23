@@ -1,5 +1,5 @@
 const SAMPLE_SLA =
-  "Monthly fee is $100,000. SLA requires 99.5% uptime with 5% service credit per 24 hours of outage, capped at 25% of monthly fee. Service was down for 168 hours from 2026-12-01 to 2026-12-08.";
+  "Monthly fee is AUD 100,000. SLA requires 99.5% uptime with 5% service credit per 24 hours of outage, capped at 25% of monthly fee. The customer may terminate if an outage lasts longer than 72 hours. Service was down for 168 hours from 2026-12-01 to 2026-12-08.";
 
 const state = {
   mode: "detonate",
@@ -231,8 +231,47 @@ function renderPrecedentAndContract(data) {
     const verdict = ce.verdict || (ce.error ? "UNAVAILABLE" : "EVALUATED");
     const pill = $("contract-verdict");
     pill.textContent = verdict;
-    pill.className = `pill ${ce.error ? "pill-err" : verdict.toLowerCase() === "unclear" ? "pill-warn" : "pill-ok"}`;
-    $("contract-summary").textContent = ce.summary || ce.error || "";
+    pill.className = `pill ${ce.error ? "pill-err" : verdict.toLowerCase() === "unclear" ? "pill-warn" : verdict.toLowerCase() === "non-compliant" ? "pill-err" : "pill-ok"}`;
+    $("contract-summary").textContent = ce.disruption_cost?.summary || ce.summary || ce.error || "";
+    if (ce.disclaimer) $("contract-disclaimer").textContent = ce.disclaimer;
+
+    const byLen = ce.disruption_cost?.providers?.[0]?.by_length ?? [];
+    const costWrap = $("contract-cost-wrap");
+    if (byLen.length) {
+      costWrap.hidden = false;
+      $("contract-cost-tbody").innerHTML = byLen
+        .map((row) => {
+          const amt = row.amount_owed === null || row.amount_owed === undefined
+            ? "Unstated"
+            : `${row.currency ? `${row.currency} ` : ""}${Number(row.amount_owed).toLocaleString("en-US")}`;
+          const cap = row.cap_reached === true ? "Yes (cap)" : row.cap_reached === false ? "No" : "—";
+          const term = row.can_terminate === true ? "Yes" : row.can_terminate === false ? "No" : "Unstated";
+          const termCls = row.can_terminate === true ? "pill-err" : row.can_terminate === false ? "pill-ok" : "pill-neutral";
+          return `
+            <tr>
+              <td class="mono">${escapeHtml(row.length)}</td>
+              <td class="mono"><strong>${escapeHtml(amt)}</strong></td>
+              <td>${escapeHtml(cap)}</td>
+              <td><span class="pill ${termCls}">${escapeHtml(term)}</span></td>
+            </tr>
+          `;
+        })
+        .join("");
+    } else {
+      costWrap.hidden = true;
+    }
+
+    const missArr = Array.isArray(ce.missing) && ce.missing.length
+      ? ce.missing
+      : (ce.disruption_cost?.providers?.[0]?.missing ?? []);
+    const missEl = $("contract-missing");
+    if (missArr.length) {
+      missEl.hidden = false;
+      missEl.textContent = `Missing facts needed: ${missArr.join("; ")}`;
+    } else {
+      missEl.hidden = true;
+    }
+
     const obs = Array.isArray(ce.obligations) ? ce.obligations : [];
     $("contract-obligations").innerHTML = obs
       .map((item) => `<li>${escapeHtml(typeof item === "string" ? item : JSON.stringify(item))}</li>`)

@@ -138,6 +138,28 @@ export interface SupplyChainPropagationResult {
     summary?: string;
     obligations?: unknown;
     missing?: unknown;
+    disruption_cost?: {
+      endpoint: string;
+      summary?: string;
+      providers?: Array<{
+        provider: string;
+        by_length?: Array<{
+          hours: number;
+          length: string;
+          currency?: string | null;
+          amount_owed?: number | null;
+          cap_reached?: boolean | null;
+          can_terminate?: boolean | null;
+        }>;
+        caps?: unknown[];
+        exclusions?: unknown[];
+        missing?: string[];
+      }>;
+      totals?: unknown[];
+      assumptions?: string[];
+      simulated?: boolean;
+    };
+    disclaimer?: string;
     error?: string;
   } | null;
   map: {
@@ -219,6 +241,29 @@ interface SenseiContractResponse {
   obligations?: unknown;
   missing?: unknown;
   answer?: string;
+}
+
+interface SenseiDisruptionCostResponse {
+  verdict?: string;
+  summary?: string;
+  providers?: Array<{
+    provider: string;
+    by_length?: Array<{
+      hours: number;
+      length: string;
+      currency?: string | null;
+      amount_owed?: number | null;
+      cap_reached?: boolean | null;
+      can_terminate?: boolean | null;
+    }>;
+    caps?: unknown[];
+    exclusions?: unknown[];
+    missing?: string[];
+  }>;
+  totals?: unknown[];
+  missing?: string[];
+  assumptions?: string[];
+  simulated?: boolean;
 }
 
 interface SupplyChainProfile {
@@ -608,11 +653,12 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
     : Promise.resolve(null);
 
   const tSensei = Date.now();
-  const senseiPromise = query.contract_terms?.trim()
+  const trimmedContract = query.contract_terms?.trim();
+  const senseiPromise = trimmedContract
     ? fetch("https://34-153-169-35.sslip.io/contract-triggers", {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ contract: query.contract_terms.trim() }),
+        body: JSON.stringify({ contract: trimmedContract }),
         signal: AbortSignal.timeout(7_000),
       })
         .then(async (r) => ({
@@ -630,16 +676,43 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
         }))
     : Promise.resolve(null);
 
+  const tSenseiCost = Date.now();
+  const senseiCostPromise = trimmedContract
+    ? fetch("https://34-153-169-35.sslip.io/disruption-cost", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({
+          contracts: [{ supplier: canonicalLabel, terms: trimmedContract }],
+          lasts_hours: [24, 168, 720],
+        }),
+        signal: AbortSignal.timeout(7_000),
+      })
+        .then(async (r) => ({
+          ok: r.ok,
+          status: r.status,
+          data: r.ok ? ((await r.json()) as SenseiDisruptionCostResponse) : undefined,
+          elapsed: Date.now() - tSenseiCost,
+        }))
+        .catch((err) => ({
+          ok: false,
+          status: 0,
+          data: undefined,
+          error: err instanceof Error ? err.message : String(err),
+          elapsed: Date.now() - tSenseiCost,
+        }))
+    : Promise.resolve(null);
+
   // Also run baseline shipment delay model when input looks like a free-text shipment/route
   const baseDelayPromise = !profile
     ? assessShipmentDelayRisk(target).catch(() => null)
     : Promise.resolve(null);
 
-  const [aceOut, maritimeOut, regOut, senseiOut, baseDelay] = await Promise.all([
+  const [aceOut, maritimeOut, regOut, senseiOut, senseiCostOut, baseDelay] = await Promise.all([
     acePromise,
     maritimePromise,
     registryPromise,
     senseiPromise,
+    senseiCostPromise,
     baseDelayPromise,
   ]);
 
@@ -904,49 +977,75 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
     });
   }
 
-  // Process Go Hard Sensei (#6893/#7040) contractual triggers if contract_terms provided
+  // Process Go Hard Sensei (#6893 /contract-triggers + #7040 /disruption-cost) if contract_terms provided
   let contractualExposure: SupplyChainPropagationResult["contractual_exposure"] = null;
-  if (senseiOut) {
-    if (senseiOut.ok && senseiOut.data) {
-      sources.add("Contract Trigger Calculator by Go Hard Sensei (#6893/#7040, 34-153-169-35.sslip.io)");
+  if (senseiOut || senseiCostOut) {
+    const trigOk = Boolean(senseiOut?.ok && senseiOut.data);
+    const costOk = Boolean(senseiCostOut?.ok && senseiCostOut.data);
+    if (trigOk || costOk) {
+      if (trigOk) sources.add("Contract Trigger Calculator by Go Hard Sensei (#6893, 34-153-169-35.sslip.io/contract-triggers)");
+      if (costOk) sources.add("Disruption Cost Calculator by Go Hard Sensei (#7040, 34-153-169-35.sslip.io/disruption-cost)");
       contractualExposure = {
-        provider: "Go Hard Sensei (#6893 / #7040 sensei-contract-triggers)",
-        verdict: senseiOut.data.verdict,
-        summary: senseiOut.data.summary ?? senseiOut.data.answer,
-        obligations: senseiOut.data.obligations,
-        missing: senseiOut.data.missing,
+        provider: "Go Hard Sensei (#6893 sensei-contract-triggers & #7040 sensei-disruption-cost)",
+        verdict: senseiOut?.data?.verdict ?? senseiCostOut?.data?.verdict,
+        summary: senseiOut?.data?.summary ?? senseiOut?.data?.answer ?? senseiCostOut?.data?.summary,
+        obligations: senseiOut?.data?.obligations,
+        missing: senseiOut?.data?.missing ?? senseiCostOut?.data?.missing,
+        ...(costOk && senseiCostOut?.data
+          ? {
+              disruption_cost: {
+                endpoint: "https://34-153-169-35.sslip.io/disruption-cost",
+                summary: senseiCostOut.data.summary,
+                providers: senseiCostOut.data.providers,
+                totals: senseiCostOut.data.totals,
+                assumptions: senseiCostOut.data.assumptions,
+                simulated: senseiCostOut.data.simulated,
+              },
+            }
+          : {}),
+        disclaimer: "Calculated strictly from the user-supplied contract text (not a real company contract and not legal advice).",
       };
-      factors.push(`Contractual liability/trigger check via Go Hard Sensei (#6893): ${senseiOut.data.summary ?? senseiOut.data.verdict ?? "completed"}.`);
+      factors.push(
+        `Contractual liability/trigger check via Go Hard Sensei (#6893/#7040): ${senseiCostOut?.data?.summary ?? senseiOut?.data?.summary ?? senseiOut?.data?.verdict ?? "completed"}.`,
+      );
       partnerIntegrations.push({
         builder: "Go Hard Sensei",
-        service: "Contract Trigger Calculator (#6893 / #7040)",
+        service: "Contract Trigger Calculator (#6893)",
         endpoint: "https://34-153-169-35.sslip.io/contract-triggers",
-        status: "live_ok",
-        elapsed_ms: senseiOut.elapsed,
-        items_contributed: 1,
+        status: trigOk ? "live_ok" : "unavailable",
+        elapsed_ms: senseiOut?.elapsed,
+        items_contributed: trigOk ? 1 : 0,
+      });
+      partnerIntegrations.push({
+        builder: "Go Hard Sensei",
+        service: "Disruption Cost Calculator (#7040 · 24h/7d/30d)",
+        endpoint: "https://34-153-169-35.sslip.io/disruption-cost",
+        status: costOk ? "live_ok" : "unavailable",
+        elapsed_ms: senseiCostOut?.elapsed,
+        items_contributed: costOk ? (senseiCostOut?.data?.providers?.[0]?.by_length?.length ?? 1) : 0,
       });
     } else {
       contractualExposure = {
-        provider: "Go Hard Sensei (#6893 / #7040 sensei-contract-triggers)",
-        error: `Partner endpoint unavailable (HTTP ${senseiOut.status})`,
+        provider: "Go Hard Sensei (#6893 / #7040)",
+        error: `Partner endpoints unavailable (triggers HTTP ${senseiOut?.status ?? 0}, disruption-cost HTTP ${senseiCostOut?.status ?? 0})`,
       };
       partnerIntegrations.push({
         builder: "Go Hard Sensei",
-        service: "Contract Trigger Calculator (#6893 / #7040)",
-        endpoint: "https://34-153-169-35.sslip.io/contract-triggers",
+        service: "Contract Triggers & Disruption Cost (#6893 / #7040)",
+        endpoint: "https://34-153-169-35.sslip.io/disruption-cost",
         status: "unavailable",
-        elapsed_ms: senseiOut.elapsed,
+        elapsed_ms: senseiOut?.elapsed,
         items_contributed: 0,
       });
     }
   } else {
     partnerIntegrations.push({
       builder: "Go Hard Sensei",
-      service: "Contract Trigger Calculator (#6893 / #7040)",
-      endpoint: "https://34-153-169-35.sslip.io/contract-triggers",
+      service: "Contract Triggers & Disruption Cost (#6893 / #7040)",
+      endpoint: "https://34-153-169-35.sslip.io/disruption-cost",
       status: "skipped",
       items_contributed: 0,
-      note: "Pass contract_terms to compute live contractual credits, caps, and termination triggers.",
+      note: "Pass contract_terms to compute live 24h/7d/30d credits, caps, and termination triggers.",
     });
   }
 
