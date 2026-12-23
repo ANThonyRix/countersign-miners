@@ -70,6 +70,11 @@ export interface SupplyChainPropagationResult {
 
   // Cross-organisation & cross-industry Cascade intelligence
   shared_infra_is_causal: false;
+  attribution_separation: {
+    delay_probability_and_scenario_source: string;
+    bilateral_links_source: string;
+    port_telemetry_source: string;
+  };
   corporate_identity: {
     legal_name: string | null;
     lei: string | null;
@@ -356,9 +361,9 @@ const AU_SUPPLY_CHAIN_PROFILES: SupplyChainProfile[] = [
     },
     precedent: {
       event: "DP World Australia Cyber Incident (November 2023)",
-      date: "2023-11-10",
-      confirmed_facts: "Publicly confirmed cyber incident forced DP World Australia to disconnect internet connectivity across Melbourne, Sydney (Port Botany), Brisbane, and Fremantle (~40% of AU container trade), halting landside container movements for ~3 days and creating a backlog of ~30,000 containers that took roughly 2 weeks to clear.",
-      source_url: "https://www.homeaffairs.gov.au/about-us/our-portfolios/cyber-security",
+      date: "2023-11-13",
+      confirmed_facts: "Publicly confirmed cyber incident forced DP World Australia to close Sydney (Port Botany), Melbourne, Brisbane, and Fremantle container port operations (~40% of AU container trade), halting landside container movements for ~3 days and creating a backlog of ~30,000 containers.",
+      source_url: "https://www.theguardian.com/australia-news/2023/nov/13/australian-port-operator-hit-by-cyber-attack-says-cargo-may-be-stranded-for-days",
     },
   },
   {
@@ -576,11 +581,17 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
   //    - Countersign Registry (#6515) for live GLEIF corporate parent chain
   //    - Go Hard Sensei (#6893/#7040) when contract_terms are provided
   const tAce = Date.now();
-  const acePromise = aceOrgQuery
-    ? fetchJson<AceFootingResponse>(
-        `https://osuwon-footing.ace-won.workers.dev/footing?organisation=${encodeURIComponent(aceOrgQuery)}&depth=${depth}`,
-        { timeoutMs: 6_500, cacheTtlMs: 10 * 60_000 },
-      ).then((res) => ({ res, elapsed: Date.now() - tAce }))
+  const aceUrl = aceOrgQuery
+    ? `https://osuwon-footing.ace-won.workers.dev/footing?organisation=${encodeURIComponent(aceOrgQuery)}&depth=${depth}`
+    : null;
+  const acePromise = aceUrl
+    ? (async () => {
+        let res = await fetchJson<AceFootingResponse>(aceUrl, { timeoutMs: 12_000, cacheTtlMs: 10 * 60_000 });
+        if (!res.ok && res.status === 0) {
+          res = await fetchJson<AceFootingResponse>(aceUrl, { timeoutMs: 12_000, cacheTtlMs: 10 * 60_000 });
+        }
+        return { res, elapsed: Date.now() - tAce };
+      })()
     : Promise.resolve(null);
 
   const tMaritime = Date.now();
@@ -845,7 +856,7 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
       },
     });
     if (portId !== rootId) {
-      const isDirectPortOperator = profile?.key === "dp-world-au";
+      const isDirectPortOperator = profile?.key === "dpworld-ports";
       links.push({
         from: portId,
         to: rootId,
@@ -1065,8 +1076,17 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
     unknowns.push(`No named bilateral supplier/customer disclosures were returned by Osuwon Footing for "${canonicalLabel}".`);
   }
 
-  const modeLabel = mode === "detonate" ? `SIMULATED (${duration} Detonate scenario)` : mode === "replay" ? `HISTORICAL REPLAY (as_of ${asOf ?? "unspecified"})` : `LIVE assessment (${duration} window)`;
-  const summary = `[${modeLabel}] Supply-chain & logistics propagation for ${canonicalLabel}: ${riskLevel.toUpperCase()} delay/cascade risk (probability ${Math.round(delayProbability * 100)}%). Confirmed org dependencies: ${order2Orgs.length} (via ace/osuwon-footing); live gateway ports assessed: ${assessedPorts.length} (via Countersign Maritime #6596); exposed downstream industries: ${order3Industries.length}. ${activeHorizon.operational_impact}`;
+  const modeLabel = mode === "detonate" ? `SIMULATED · ${duration} Detonate` : mode === "replay" ? `HISTORICAL REPLAY · as_of ${asOf ?? "unspecified"}` : `LIVE · ${duration} window`;
+  const aceIntegration = partnerIntegrations.find((p) => p.builder === "ace");
+  const footingClause = !aceIntegration
+    ? "osuwon-footing (ace, #7039): not queried for port-only target"
+    : aceIntegration.status === "live_ok"
+      ? `osuwon-footing (ace, #7039): ${order2Orgs.length} confirmed public bilateral org link(s) (all marked effect="unknown"; Footing supplies sourced links only and does not assert delay probabilities or operational impacts)`
+      : `osuwon-footing (ace, #7039): temporarily unavailable (${aceIntegration.note ?? "timeout"})`;
+
+  const summary =
+    `[${modeLabel}] Countersign scenario model (${canonicalLabel}): ${riskLevel.toUpperCase()} delay/cascade risk (${Math.round(delayProbability * 100)}% Countersign model estimate from ${duration} sector profile + live Open-Meteo port weather; Countersign scenario projection, NOT from osuwon-footing: ${activeHorizon.operational_impact}). ` +
+    `Separate evidence inputs — ${footingClause}; Countersign Maritime (#6596): ${assessedPorts.length} regional AU gateway port(s) checked live (unlinked to individual Footing suppliers).`;
 
   return {
     target: canonicalLabel,
@@ -1081,6 +1101,11 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
     answer: summary,
     confidence: profile || order2Orgs.length > 0 || assessedPorts.length > 0 ? 0.88 : 0.72,
     shared_infra_is_causal: false,
+    attribution_separation: {
+      delay_probability_and_scenario_source: "Countersign deterministic scenario model + live Open-Meteo port weather (evidence_class: scenario_projection / live_telemetry). Not derived from or endorsed by osuwon-footing.",
+      bilateral_links_source: "osuwon-footing by ace (#7039, https://osuwon-footing.ace-won.workers.dev) — confirmed public supplier/customer links only, with verbatim source_url, document_date, quote, and effect preserved as 'unknown'.",
+      port_telemetry_source: "Countersign Maritime (#6596) + Open-Meteo Marine — regional gateway port conditions only; company/supplier port routing is marked unverified_not_in_source unless explicitly sourced.",
+    },
     corporate_identity: corporateIdentity,
     ports_assessed: assessedPorts,
     propagation_orders: {
