@@ -179,8 +179,8 @@ const MINERS = [
   {
     slug: "countersign-maritime",
     name: "Countersign Maritime AIS, Port Conditions & Delay Risk Provider",
-    shortTitle: "Fintraffic Digitraffic AIS & Portnet + Open-Meteo Marine across 27 global ports",
-    description: "Live Baltic/Finnish AIS vessel telemetry and Portnet port calls paired with real-time Open-Meteo Marine sea-state & coastal wind disruption scoring across 27 major global ports.",
+    shortTitle: "Fintraffic Digitraffic AIS & Portnet + Open-Meteo Marine across 36 global & Australian ports",
+    description: "Live Baltic/Finnish AIS vessel telemetry and Portnet port calls paired with real-time Open-Meteo Marine sea-state & coastal wind disruption scoring across 36 global and Australian gateway ports (including Melbourne, Port Botany/Sydney, Brisbane, Fremantle, Adelaide, Port Hedland, Newcastle, Gladstone, Darwin).",
     intents: ["VESSEL_TELEMETRY_VERIFY_GENERAL", "LIVE_PORT_CONGESTION_GENERAL", "SHIPMENT_DELAY_RISK_GENERAL"],
     endpoints: [
       {
@@ -189,12 +189,15 @@ const MINERS = [
         path: "/api/miners/countersign-maritime/port",
         intent: "LIVE_PORT_CONGESTION_GENERAL",
         fields: [
-          { name: "port", label: "Port name or UN/LOCODE", type: "text", required: true, placeholder: "Rotterdam" },
+          { name: "port", label: "Port name or UN/LOCODE", type: "text", required: true, placeholder: "Melbourne" },
         ],
         presets: [
+          { label: "Melbourne (AUMEL · AU)", values: { port: "Melbourne" } },
+          { label: "Port Botany / Sydney (AUSYD)", values: { port: "Port Botany" } },
+          { label: "Fremantle (AUFRE · WA)", values: { port: "Fremantle" } },
+          { label: "Port Hedland (AUPHE · Pilbara)", values: { port: "Port Hedland" } },
           { label: "Rotterdam (NLRTM)", values: { port: "Rotterdam" } },
           { label: "Helsinki (FIHEL · Portnet)", values: { port: "Helsinki" } },
-          { label: "Singapore (SGSIN)", values: { port: "Singapore" } },
         ],
       },
       {
@@ -216,9 +219,10 @@ const MINERS = [
         path: "/api/miners/countersign-maritime/delay-risk",
         intent: "SHIPMENT_DELAY_RISK_GENERAL",
         fields: [
-          { name: "shipment", label: "Shipment route & operational context", type: "textarea", required: true, placeholder: "Container shipment from Shanghai to Rotterdam via Suez Canal..." },
+          { name: "shipment", label: "Shipment route & operational context", type: "textarea", required: true, placeholder: "Refrigerated retail container from Singapore to Port of Melbourne (AUMEL)..." },
         ],
         presets: [
+          { label: "Singapore → Melbourne (DP World outage)", values: { shipment: "Refrigerated retail cold-chain container from Singapore (SGSIN) to Port of Melbourne (AUMEL) during stevedore terminal outage, tight deadline" } },
           { label: "Shanghai → Rotterdam (Suez)", values: { shipment: "Container shipment from Shanghai (CNSHA) to Rotterdam (NLRTM) via Suez Canal, tight deadline" } },
           { label: "Helsinki → Tallinn (short sea)", values: { shipment: "Ro-Ro trailer from Helsinki (FIHEL) to Tallinn (EETLL), standard schedule" } },
         ],

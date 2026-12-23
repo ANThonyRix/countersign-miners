@@ -51,10 +51,20 @@ describe("Wave 1 hardening: sanctions wallet screening & attribute stripping", (
 });
 
 describe("Wave 2: deterministic input guards & port registry", () => {
-  it("resolves major ports by name, alias, and UN/LOCODE", () => {
+  it("resolves major global and Australian ports by name, alias, and UN/LOCODE", () => {
     assert.equal(matchPort("Rotterdam")?.locode, "NLRTM");
     assert.equal(matchPort("FIHEL")?.name, "Helsinki");
     assert.equal(matchPort("Port of Singapore")?.locode, "SGSIN");
+    assert.equal(matchPort("Port of Melbourne")?.locode, "AUMEL");
+    assert.equal(matchPort("AUMEL")?.country, "AU");
+    assert.equal(matchPort("Port Botany")?.locode, "AUSYD");
+    assert.equal(matchPort("Brisbane")?.locode, "AUBNE");
+    assert.equal(matchPort("Fremantle")?.locode, "AUFRE");
+    assert.equal(matchPort("Port Adelaide")?.locode, "AUADL");
+    assert.equal(matchPort("Port Hedland")?.locode, "AUPHE");
+    assert.equal(matchPort("Newcastle")?.locode, "AUNTL");
+    assert.equal(matchPort("Gladstone")?.locode, "AUGLT");
+    assert.equal(matchPort("Port of Darwin")?.locode, "AUDRW");
     assert.equal(matchPort("Nonexistent Inland City"), undefined);
   });
 

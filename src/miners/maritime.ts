@@ -14,6 +14,11 @@ interface PortSpec {
   lon: number;
   aliases: string[];
   digitrafficCode?: string;
+  state?: string;
+  role?: string;
+  stevedores?: string[];
+  soci_critical_infrastructure?: boolean;
+  exposed_industries?: string[];
 }
 
 const MAJOR_PORTS: PortSpec[] = [
@@ -44,6 +49,124 @@ const MAJOR_PORTS: PortSpec[] = [
   { name: "Piraeus", locode: "GRPIR", country: "GR", lat: 37.94, lon: 23.63, aliases: ["athens"] },
   { name: "Houston", locode: "USHOU", country: "US", lat: 29.73, lon: -95.26, aliases: ["port of houston"] },
   { name: "Vancouver", locode: "CAVAN", country: "CA", lat: 49.29, lon: -123.11, aliases: ["port of vancouver"] },
+  // Australian critical maritime gateways (BITRE Waterline / SOCI Act critical port infrastructure)
+  {
+    name: "Melbourne",
+    locode: "AUMEL",
+    country: "AU",
+    state: "VIC",
+    lat: -38.05,
+    lon: 144.85,
+    aliases: ["port of melbourne", "west swanson", "swanson dock", "webb dock", "vict", "dp world melbourne", "patrick melbourne"],
+    role: "Australia's largest container and general cargo port (Victoria & Bass Strait gateway)",
+    stevedores: ["DP World Australia", "Patrick Terminals", "Victoria International Container Terminal (VICT)"],
+    soci_critical_infrastructure: true,
+    exposed_industries: ["Retail & Supermarkets", "Cold-Chain & Agriculture", "Automotive & Machinery", "Construction Materials", "Road & Rail Freight"],
+  },
+  {
+    name: "Sydney / Port Botany",
+    locode: "AUSYD",
+    country: "AU",
+    state: "NSW",
+    lat: -33.99,
+    lon: 151.25,
+    aliases: ["port botany", "sydney", "port of sydney", "botany bay", "dp world sydney", "patrick sydney", "hutchison sydney"],
+    role: "Primary container gateway for New South Wales (NSW Ports)",
+    stevedores: ["DP World Australia", "Patrick Terminals", "Hutchison Ports Australia"],
+    soci_critical_infrastructure: true,
+    exposed_industries: ["Retail & E-Commerce", "Pharmaceuticals & Healthcare", "Consumer Goods", "Construction", "Intermodal Rail & Road"],
+  },
+  {
+    name: "Brisbane",
+    locode: "AUBNE",
+    country: "AU",
+    state: "QLD",
+    lat: -27.32,
+    lon: 153.25,
+    aliases: ["port of brisbane", "fisherman islands", "dp world brisbane", "patrick brisbane", "hutchison brisbane"],
+    role: "Primary container, agricultural, and motor-vehicle gateway for Queensland",
+    stevedores: ["DP World Australia", "Patrick Terminals", "Hutchison Ports Australia"],
+    soci_critical_infrastructure: true,
+    exposed_industries: ["Agriculture & Beef/Produce Exports", "Retail & Distribution", "Mining Equipment", "Fuel & Chemicals"],
+  },
+  {
+    name: "Fremantle",
+    locode: "AUFRE",
+    country: "AU",
+    state: "WA",
+    lat: -32.05,
+    lon: 115.68,
+    aliases: ["port of fremantle", "perth", "north quay", "dp world fremantle", "patrick fremantle"],
+    role: "Primary container and general-cargo gateway for Western Australia",
+    stevedores: ["DP World Australia", "Patrick Terminals"],
+    soci_critical_infrastructure: true,
+    exposed_industries: ["WA Retail & Groceries", "Mining Supply Chain", "Grain & Livestock Exports", "Fuel & Industrial Inputs"],
+  },
+  {
+    name: "Adelaide",
+    locode: "AUADL",
+    country: "AU",
+    state: "SA",
+    lat: -34.78,
+    lon: 138.43,
+    aliases: ["port adelaide", "outer harbor", "flinders adelaide"],
+    role: "Primary container, grain, and automotive gateway for South Australia",
+    stevedores: ["Flinders Adelaide Container Terminal (FACT)"],
+    soci_critical_infrastructure: true,
+    exposed_industries: ["Wine & Grain Exports", "SA Retail & Manufacturing", "Defence & Industrial Supply"],
+  },
+  {
+    name: "Port Hedland",
+    locode: "AUPHE",
+    country: "AU",
+    state: "WA",
+    lat: -20.25,
+    lon: 118.56,
+    aliases: ["hedland", "pilbara", "pilbara ports"],
+    role: "World's largest bulk iron-ore export port (Pilbara Ports Authority)",
+    stevedores: ["Pilbara Ports Authority (bulk berths)"],
+    soci_critical_infrastructure: true,
+    exposed_industries: ["Iron Ore & Bulk Mining", "Heavy Haul Rail", "Global Steelmaking Supply Chain"],
+  },
+  {
+    name: "Newcastle",
+    locode: "AUNTL",
+    country: "AU",
+    state: "NSW",
+    lat: -32.92,
+    lon: 151.83,
+    aliases: ["port of newcastle", "kooragang"],
+    role: "Australia's largest east-coast bulk export port (coal, grain, project cargo)",
+    stevedores: ["Port Waratah Coal Services", "Newcastle Coal Infrastructure Group"],
+    soci_critical_infrastructure: true,
+    exposed_industries: ["Energy & Coal Exports", "NSW Agriculture & Grain", "Renewable Project Cargo"],
+  },
+  {
+    name: "Gladstone",
+    locode: "AUGLT",
+    country: "AU",
+    state: "QLD",
+    lat: -23.85,
+    lon: 151.35,
+    aliases: ["port of gladstone", "curtis island"],
+    role: "Major Queensland bulk & LNG export hub (Gladstone Ports Corporation)",
+    stevedores: ["Gladstone Ports Corporation"],
+    soci_critical_infrastructure: true,
+    exposed_industries: ["LNG & Energy Exports", "Alumina & Aluminium Smelting", "Coal & Industrial Chemicals"],
+  },
+  {
+    name: "Darwin",
+    locode: "AUDRW",
+    country: "AU",
+    state: "NT",
+    lat: -12.42,
+    lon: 130.78,
+    aliases: ["port of darwin", "east arm"],
+    role: "Northern Australian gateway for Asia-Pacific trade, energy, and northern logistics",
+    stevedores: ["Darwin Port (East Arm Wharf)"],
+    soci_critical_infrastructure: true,
+    exposed_industries: ["Northern Territory Supply & Fuel", "Livestock & Bulk Minerals", "Offshore Energy & Defence Logistics"],
+  },
 ];
 
 function containsPhrase(haystackNorm: string, needleNorm: string): boolean {
@@ -292,6 +415,11 @@ export interface PortCongestionResult {
   port: string;
   locode: string;
   country: string;
+  state?: string;
+  role?: string;
+  stevedores?: string[];
+  soci_critical_infrastructure?: boolean;
+  exposed_industries?: string[];
   vessels_waiting: number;
   active_port_calls_24h: number | null;
   wait_hours: number;
@@ -315,7 +443,7 @@ export async function checkPortCongestion(portQuery: string): Promise<PortConges
 
   if (!spec) {
     throw Object.assign(
-      new Error(`Port "${portQuery}" is not in the supported coordinate registry. Try a major port name or UN/LOCODE (e.g. Rotterdam, Singapore, Helsinki, Hamburg, Los Angeles, Shanghai).`),
+      new Error(`Port "${portQuery}" is not in the supported coordinate registry (${MAJOR_PORTS.length} major global & Australian ports). Try a port name or UN/LOCODE (e.g. Melbourne, AUMEL, Port Botany, AUSYD, Brisbane, Fremantle, Port Hedland, Rotterdam, Singapore, Helsinki).`),
       { status: 400 },
     );
   }
@@ -392,10 +520,18 @@ export async function checkPortCongestion(portQuery: string): Promise<PortConges
     ? ` Live Digitraffic Portnet shows ${activeCalls24h} port calls in the last 24h (${waitingCount} inbound/waiting).`
     : "";
 
+  const roleNote = spec.role ? ` ${spec.role}.` : "";
+  const stevedoreNote = spec.stevedores?.length ? ` Terminals/stevedores: ${spec.stevedores.join(", ")}.` : "";
+
   return {
     port: spec.name,
     locode: spec.locode,
     country: spec.country,
+    ...(spec.state ? { state: spec.state } : {}),
+    ...(spec.role ? { role: spec.role } : {}),
+    ...(spec.stevedores ? { stevedores: spec.stevedores } : {}),
+    ...(spec.soci_critical_infrastructure !== undefined ? { soci_critical_infrastructure: spec.soci_critical_infrastructure } : {}),
+    ...(spec.exposed_industries ? { exposed_industries: spec.exposed_industries } : {}),
     vessels_waiting: waitingCount,
     active_port_calls_24h: activeCalls24h,
     wait_hours: waitHours,
@@ -410,7 +546,7 @@ export async function checkPortCongestion(portQuery: string): Promise<PortConges
     sources,
     caveats,
     confidence: activeCalls24h !== null ? 0.92 : 0.8,
-    answer: `Port of ${spec.name} (${spec.locode}, ${spec.country}): congestion level ${congestionLevel.toUpperCase()}, estimated wait ${waitHours}h (${weatherText || "no live marine metrics"}).${callText}`,
+    answer: `Port of ${spec.name} (${spec.locode}, ${spec.country}${spec.state ? `-${spec.state}` : ""}): congestion level ${congestionLevel.toUpperCase()}, estimated wait ${waitHours}h (${weatherText || "no live marine metrics"}).${callText}${roleNote}${stevedoreNote}`,
   };
 }
 
@@ -476,6 +612,22 @@ export async function assessShipmentDelayRisk(shipmentText: string): Promise<Shi
   if (/\b(customs hold|inspection|strike|port closure|damaged|mismatch|missing bill of lading)\b/.test(lower)) {
     prob += 0.3;
     factors.push("Shipment description cites an active operational/customs hold or documentation exception.");
+  }
+  if (/\b(dp world|stevedore|terminal outage|port cyber|edi outage|yard halt|cyber incident|ransomware)\b/.test(lower)) {
+    prob += 0.38;
+    factors.push("Terminal/stevedore cyber or IT outage disrupts container gate-in/gate-out and customs release across connected ports (historical precedent: DP World Australia Nov 2023 affected Melbourne, Sydney/Botany, Brisbane, and Fremantle).");
+  }
+  if (/\b(bass strait|tasman sea|torres strait|great australian bight)\b/.test(lower)) {
+    prob += 0.14;
+    factors.push("Route crosses weather-sensitive Australian coastal corridor (Bass Strait / Tasman Sea / Bight).");
+  }
+  if (/\b(cold[- ]chain|perishable|refrigerated|reefer|fresh produce|strawberries|poultry|pharmaceuticals)\b/.test(lower)) {
+    prob += 0.12;
+    factors.push("Temperature-controlled / perishable cargo increases spoilage and retail stockout sensitivity under port or DC delays.");
+  }
+  if (/\b(nullarbor|east[- ]west rail|interstate rail|interstate freight)\b/.test(lower)) {
+    prob += 0.14;
+    factors.push("Single-corridor Australian interstate freight link creates limited rerouting redundancy.");
   }
   if (/\b(urgent|tight deadline|just[- ]in[- ]time|no buffer)\b/.test(lower)) {
     prob += 0.1;
