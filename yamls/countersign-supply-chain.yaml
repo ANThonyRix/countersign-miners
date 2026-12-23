@@ -81,6 +81,48 @@ semantics:
   supported_intents:
     - SHIPMENT_DELAY_RISK_GENERAL
 
+input_schema:
+  type: object
+  required:
+    - shipment
+  properties:
+    shipment:
+      type: string
+      description: Target organisation, port, logistics operator, or shipment route description.
+    organisation:
+      type: string
+      description: Optional explicit organisation name alias if not passed in shipment.
+    duration:
+      type: string
+      description: Disruption horizon to emphasise ("24h", "7d", or "30d").
+    mode:
+      type: string
+      description: Analysis mode ("detonate", "live", or "replay").
+    as_of:
+      type: string
+      description: Optional ISO-8601 UTC date/timestamp cutoff for leak-free Replay mode.
+    contract_terms:
+      type: string
+      description: Optional commercial SLA/contract text forwarded live to Go Hard Sensei (#6893/#7040).
+
+output_schema:
+  type: object
+  properties:
+    risk_level:
+      type: string
+    delay_probability:
+      type: number
+    factors:
+      type: array
+      items:
+        type: string
+    summary:
+      type: string
+    answer:
+      type: string
+    confidence:
+      type: number
+
 intent_mapping:
   SHIPMENT_DELAY_RISK_GENERAL:
     endpoint: /propagate
