@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Countersign Cascade | Supply-Chain &amp; Logistics Propagation Desk</title>
+  <meta name="description" content="Live cross-builder supply-chain and logistics disruption propagation desk for Telegraph Cascade. Combines osuwon-footing (ace #7039), Countersign Maritime (#6596), Countersign Registry (#6515), and Go Hard Sensei (#6893/#7040) with strict attribution separation and Replay as_of safety.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235ab9fc' stroke-width='2'%3E%3Crect width='24' height='24' rx='4' fill='%230a0d14' stroke='none'/%3E%3Cpath d='M4 7h16M4 12h10M4 17h16' stroke-linecap='square'/%3E%3Ccircle cx='19' cy='12' r='2.2' fill='%235ab9fc' stroke='none'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/miners/cascade.css">
+</head>
+<body>
+  <a class="skip" href="#desk">Skip to propagation desk</a>
+
+  <header class="bar">
+    <a class="brand" href="/cascade.html">
+      <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M4 7h16M4 12h10M4 17h16" stroke-linecap="square"/>
+        <circle cx="19" cy="12" r="2.2" fill="currentColor" stroke="none"/>
+      </svg>
+      <span>Countersign <span class="brand-sub">Cascade</span></span>
+    </a>
+
+    <nav class="bar-nav" aria-label="Primary navigation">
+      <a class="bar-link" href="/miners.html">Miners Workbench (15)</a>
+      <a class="bar-link" href="/app.html">Agent UI</a>
+      <a class="bar-link" href="/procurement.html">Procurement Demo</a>
+      <a class="bar-link" href="https://github.com/ANThonyRix/countersign-miners" target="_blank" rel="noopener">GitHub</a>
+      <span class="status-chip" id="desk-status" role="status" aria-live="polite">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="desk-status-text">Connecting</span>
+      </span>
+    </nav>
+  </header>
+
+  <main id="desk" class="page">
+    <section class="desk-head" aria-labelledby="page-title">
+      <div class="head-copy">
+        <h1 id="page-title">Supply-Chain &amp; Logistics Propagation Desk</h1>
+        <p class="lead">
+          Cross-builder disruption intelligence for Australian organisations, gateway ports, and downstream industries. Combines verified bilateral links from <code>osuwon-footing</code> (ace <code>#7039</code>), live Australian port telemetry from Countersign Maritime (<code>#6596</code>), GLEIF LEI ownership from Countersign Registry (<code>#6515</code>), and optional SLA trigger checks from Go Hard Sensei (<code>#6893/#7040</code>) with strict evidence separation and leak-free Replay <code>as_of</code> cutoffs.
+        </p>
+      </div>
+
+      <dl class="strip-meta" aria-label="Active scenario metadata">
+        <div>
+          <dt>Target Entity</dt>
+          <dd id="meta-target">—</dd>
+        </div>
+        <div>
+          <dt>GLEIF LEI</dt>
+          <dd id="meta-lei" class="mono">—</dd>
+        </div>
+        <div>
+          <dt>Shared Infra Causal</dt>
+          <dd id="meta-causal" class="mono">false</dd>
+        </div>
+        <div>
+          <dt>Last Checked (UTC)</dt>
+          <dd id="meta-checked" class="mono">—</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="command-bar" aria-label="Scenario controls">
+      <div class="preset-strip" role="group" aria-label="Australian benchmark targets">
+        <button type="button" class="preset-chip active" data-target="Woolworths Group" data-duration="7d" data-mode="detonate">Woolworths Group</button>
+        <button type="button" class="preset-chip" data-target="DP World Australia Port of Melbourne stevedore outage" data-duration="7d" data-mode="detonate">DP World / AU Ports</button>
+        <button type="button" class="preset-chip" data-target="Australia Post" data-duration="7d" data-mode="detonate">Australia Post</button>
+        <button type="button" class="preset-chip" data-target="Bunnings Group" data-duration="7d" data-mode="detonate">Bunnings Group</button>
+        <button type="button" class="preset-chip" data-target="National Australia Bank" data-duration="7d" data-mode="detonate">National Australia Bank</button>
+      </div>
+
+      <form id="cascade-form" class="controls-grid" novalidate>
+        <div class="control-field control-target">
+          <label for="input-target">Organisation, Port, or Shipment Target</label>
+          <input id="input-target" name="shipment" type="text" value="Woolworths Group" placeholder="Woolworths Group, Port of Melbourne, AUMEL, Australia Post…" required>
+        </div>
+
+        <div class="control-field">
+          <span class="field-label" id="mode-label">Mode</span>
+          <div class="seg-group" role="radiogroup" aria-labelledby="mode-label">
+            <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-mode-val="detonate">Detonate</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-mode-val="live">Live</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-mode-val="replay">Replay</button>
+          </div>
+        </div>
+
+        <div class="control-field">
+          <span class="field-label" id="horizon-label">Horizon</span>
+          <div class="seg-group" role="radiogroup" aria-labelledby="horizon-label">
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-dur-val="24h">24h</button>
+            <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-dur-val="7d">7d</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-dur-val="30d">30d</button>
+          </div>
+        </div>
+
+        <div class="control-field control-asof" id="asof-wrap" hidden>
+          <label for="input-asof">Replay Cutoff (<code>as_of</code> UTC)</label>
+          <input id="input-asof" name="as_of" type="text" value="2025-06-01" placeholder="YYYY-MM-DD">
+        </div>
+
+        <div class="control-actions">
+          <button type="submit" id="run-btn" class="btn btn-primary">Run propagation</button>
+          <button type="button" id="copy-curl-btn" class="btn btn-ghost">Copy curl</button>
+          <button type="button" id="toggle-json-btn" class="btn btn-ghost" aria-expanded="false" aria-controls="raw-json-panel">Raw JSON</button>
+        </div>
+
+        <details class="contract-drawer" id="contract-drawer">
+          <summary>Optional SLA / contract clauses (routed live to Go Hard Sensei <code>#6893/#7040</code>)</summary>
+          <div class="contract-inner">
+            <label for="input-contract">Commercial SLA or contract terms</label>
+            <textarea id="input-contract" name="contract_terms" rows="2" placeholder="Paste SLA uptime threshold, service credit cap, and termination clause…"></textarea>
+            <div class="contract-actions">
+              <button type="button" id="fill-sla-btn" class="btn btn-ghost btn-sm">Insert sample SLA</button>
+              <button type="button" id="clear-sla-btn" class="btn btn-ghost btn-sm">Clear</button>
+            </div>
+          </div>
+        </details>
+      </form>
+    </section>
+
+    <section class="error-banner" id="error-banner" role="alert" hidden></section>
+
+    <section class="workspace-grid" aria-label="Propagation graph and scenario model">
+      <div class="graph-column">
+        <div class="panel-head">
+          <div>
+            <h2>Propagation Graph</h2>
+            <p class="panel-sub">Select any node to inspect primary source quotes, dates, telemetry, and evidence class.</p>
+          </div>
+          <ul class="legend" aria-label="Graph evidence legend">
+            <li><span class="swatch swatch-port" aria-hidden="true"></span>Regional port telemetry (#6596)</li>
+            <li><span class="swatch swatch-org" aria-hidden="true"></span>Confirmed bilateral link (osuwon-footing #7039)</li>
+            <li><span class="swatch swatch-ind" aria-hidden="true"></span>Scenario industry projection (Countersign)</li>
+          </ul>
+        </div>
+
+        <div class="graph-canvas-wrap" id="graph-wrap">
+          <svg id="propagation-svg" class="propagation-svg" viewBox="0 0 920 460" role="img" aria-label="Supply-chain disruption propagation graph"></svg>
+          <div class="graph-empty" id="graph-empty" hidden>Run a propagation query to populate the graph.</div>
+        </div>
+
+        <aside class="inspector" id="node-inspector" aria-live="polite" aria-label="Selected node evidence inspector">
+          <div class="inspector-head">
+            <h3 id="insp-title">Select a node on the graph</h3>
+            <span id="insp-badge" class="pill pill-neutral">Inspector</span>
+          </div>
+          <p id="insp-body" class="inspector-body">Click or focus any port, target entity, confirmed Footing counterparty, or downstream industry node to inspect verbatim source evidence and caveats.</p>
+          <dl id="insp-meta" class="inspector-meta"></dl>
+        </aside>
+      </div>
+
+      <div class="analysis-column">
+        <section class="panel" aria-labelledby="model-heading">
+          <div class="panel-head">
+            <div>
+              <h2 id="model-heading">Countersign Scenario Model</h2>
+              <p class="panel-sub">Deterministic model estimate &amp; projection — strictly separate from <code>osuwon-footing</code>.</p>
+            </div>
+            <span id="risk-pill" class="pill pill-neutral">Pending</span>
+          </div>
+
+          <div class="model-readout">
+            <div>
+              <span class="metric-label">Delay / Cascade Probability</span>
+              <span id="model-prob" class="metric-value mono">—</span>
+            </div>
+            <div>
+              <span class="metric-label">Scenario Mode</span>
+              <span id="model-mode" class="metric-value-sm mono">—</span>
+            </div>
+            <div>
+              <span class="metric-label">API Latency</span>
+              <span id="model-latency" class="metric-value-sm mono">—</span>
+            </div>
+          </div>
+
+          <div class="horizon-tabs" role="tablist" aria-label="Disruption horizon projections">
+            <button type="button" class="htab" role="tab" aria-selected="false" data-htab="24h">24h</button>
+            <button type="button" class="htab active" role="tab" aria-selected="true" data-htab="7d">7d</button>
+            <button type="button" class="htab" role="tab" aria-selected="false" data-htab="30d">30d</button>
+          </div>
+
+          <div class="horizon-body" id="horizon-body">
+            <p id="horizon-impact" class="impact-text">Loading live propagation assessment…</p>
+            <div class="sublists">
+              <div>
+                <h3>Explicit Assumptions</h3>
+                <ul id="horizon-assumptions" class="tight-list"></ul>
+              </div>
+              <div>
+                <h3>Invalidation Conditions</h3>
+                <ul id="horizon-invalidations" class="tight-list"></ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="partners-heading">
+          <div class="panel-head">
+            <div>
+              <h2 id="partners-heading">Live Cross-Builder Integrations</h2>
+              <p class="panel-sub">Real-time execution status and item counts per participating Telegraph miner.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="compact-table">
+              <thead>
+                <tr>
+                  <th>Builder &amp; Miner</th>
+                  <th>Status</th>
+                  <th>Latency</th>
+                  <th>Items</th>
+                </tr>
+              </thead>
+              <tbody id="partners-tbody">
+                <tr><td colspan="4" class="muted">Running live cross-builder fan-out…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel" id="precedent-panel" aria-labelledby="precedent-heading" hidden>
+          <div class="panel-head">
+            <div>
+              <h2 id="precedent-heading">Historical Precedent (Reference Only)</h2>
+              <p id="precedent-note" class="panel-sub"></p>
+            </div>
+            <span id="precedent-date" class="pill pill-neutral mono"></span>
+          </div>
+          <h3 id="precedent-title" class="precedent-title"></h3>
+          <p id="precedent-facts" class="impact-text"></p>
+          <p class="source-line">Source: <a id="precedent-link" href="#" target="_blank" rel="noopener">Verify primary reference</a></p>
+        </section>
+
+        <section class="panel" id="contract-panel" aria-labelledby="contract-heading" hidden>
+          <div class="panel-head">
+            <div>
+              <h2 id="contract-heading">Contractual Exposure (Go Hard Sensei #6893)</h2>
+              <p class="panel-sub">Live evaluation of supplied SLA clauses via <code>sensei-contract-triggers</code>.</p>
+            </div>
+            <span id="contract-verdict" class="pill pill-neutral">—</span>
+          </div>
+          <p id="contract-summary" class="impact-text"></p>
+          <ul id="contract-obligations" class="tight-list"></ul>
+        </section>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="footing-heading">
+      <div class="panel-head">
+        <div>
+          <h2 id="footing-heading">Confirmed Bilateral Organisation Links (<code>osuwon-footing</code> by ace <code>#7039</code>)</h2>
+          <p class="panel-sub">Verbatim supplier/customer disclosures from <code>result.relies_on_it</code> &amp; <code>result.sells_to_it</code>. Footing does not assert delay probabilities or operational effects (<code>effect: "unknown"</code> preserved verbatim).</p>
+        </div>
+        <span id="footing-count" class="pill pill-neutral mono">0 links</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Counterparty</th>
+              <th>Direction</th>
+              <th>Supplies / Service</th>
+              <th>Effect</th>
+              <th>Doc Date</th>
+              <th>Verbatim Proof &amp; Source</th>
+            </tr>
+          </thead>
+          <tbody id="footing-tbody">
+            <tr><td colspan="6" class="muted">Querying osuwon-footing…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="ports-heading">
+      <div class="panel-head">
+        <div>
+          <h2 id="ports-heading">Live Regional Gateway Ports (Countersign Maritime <code>#6596</code>)</h2>
+          <p class="panel-sub">Real-time Open-Meteo Marine sea-state &amp; coastal wind telemetry across Australian critical infrastructure ports. Excluded in <code>Replay</code> mode to prevent post-<code>as_of</code> data leakage.</p>
+        </div>
+        <span id="ports-count" class="pill pill-neutral mono">0 ports</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Port / UN/LOCODE</th>
+              <th>State</th>
+              <th>Congestion</th>
+              <th>Est. Wait</th>
+              <th>Wave / Wind / Gusts</th>
+              <th>Stevedores</th>
+              <th>SOCI Act</th>
+            </tr>
+          </thead>
+          <tbody id="ports-tbody">
+            <tr><td colspan="7" class="muted">Querying Countersign Maritime…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="bottom-grid" aria-label="Attribution separation and unknowns">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Attribution Separation</h2>
+        </div>
+        <dl id="attribution-dl" class="attr-list"></dl>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Explicit Unknowns &amp; Epistemic Limits</h2>
+        </div>
+        <ul id="unknowns-list" class="tight-list"></ul>
+      </div>
+    </section>
+
+    <section class="panel" id="raw-json-panel" aria-labelledby="raw-json-heading" hidden>
+      <div class="panel-head">
+        <h2 id="raw-json-heading">Raw Telegraph Response JSON</h2>
+        <button type="button" id="copy-json-btn" class="btn btn-ghost btn-sm">Copy JSON</button>
+      </div>
+      <pre id="raw-json-pre" class="raw-json"><code>// Live JSON output will appear here.</code></pre>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>&copy; 2026 Countersign Cascade · Hosted at <code>countersign.ink</code> · Cross-builder Telegraph Protocol desk</span>
+    <span class="mono">YAML: <a href="/miners/countersign-supply-chain.yaml" target="_blank" rel="noopener">countersign-supply-chain.yaml</a></span>
+  </footer>
+
+  <script type="module" src="/miners/cascade.js"></script>
+</body>
+</html>

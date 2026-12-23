@@ -1,0 +1,645 @@
+const SAMPLE_SLA =
+  "Monthly fee is $100,000. SLA requires 99.5% uptime with 5% service credit per 24 hours of outage, capped at 25% of monthly fee. Service was down for 168 hours from 2026-12-01 to 2026-12-08.";
+
+const state = {
+  mode: "detonate",
+  duration: "7d",
+  activeHorizon: "7d",
+  lastPayload: null,
+  lastResponse: null,
+  selectedNodeId: null,
+  nodeIndex: new Map(),
+};
+
+const $ = (id) => document.getElementById(id);
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function truncate(str, max) {
+  const s = String(str ?? "");
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+}
+
+function riskClass(level) {
+  const l = String(level ?? "").toLowerCase();
+  if (l === "critical" || l === "severe" || l === "high") return "pill-err";
+  if (l === "moderate" || l === "medium") return "pill-warn";
+  if (l === "low") return "pill-ok";
+  return "pill-neutral";
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  document.querySelectorAll("[data-mode-val]").forEach((btn) => {
+    const active = btn.dataset.modeVal === mode;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-checked", String(active));
+  });
+  const asofWrap = $("asof-wrap");
+  asofWrap.hidden = mode !== "replay";
+}
+
+function setDuration(dur) {
+  state.duration = dur;
+  state.activeHorizon = dur;
+  document.querySelectorAll("[data-dur-val]").forEach((btn) => {
+    const active = btn.dataset.durVal === dur;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-checked", String(active));
+  });
+  syncHorizonTabs();
+}
+
+function syncHorizonTabs() {
+  document.querySelectorAll("[data-htab]").forEach((btn) => {
+    const active = btn.dataset.htab === state.activeHorizon;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+  if (state.lastResponse) renderHorizonPanel(state.lastResponse);
+}
+
+function buildPayload() {
+  const payload = {
+    shipment: $("input-target").value.trim(),
+    duration: state.duration,
+    mode: state.mode,
+  };
+  const asOf = $("input-asof").value.trim();
+  if (state.mode === "replay" && asOf) payload.as_of = asOf;
+  const contract = $("input-contract").value.trim();
+  if (contract) payload.contract_terms = contract;
+  return payload;
+}
+
+function buildCurl(payload) {
+  const origin = window.location.origin;
+  const body = JSON.stringify(payload).replace(/'/g, "'\\''");
+  return `curl -sS -X POST "${origin}/api/miners/countersign-supply-chain/propagate" -H "Content-Type: application/json" -d '${body}'`;
+}
+
+function renderHorizonPanel(data) {
+  const h = data.horizons?.[state.activeHorizon];
+  if (!h) {
+    $("horizon-impact").textContent = "No horizon projection available.";
+    $("horizon-assumptions").innerHTML = "";
+    $("horizon-invalidations").innerHTML = "";
+    return;
+  }
+  $("horizon-impact").textContent = h.operational_impact ?? "";
+  $("horizon-assumptions").innerHTML = (h.assumptions ?? [])
+    .map((a) => `<li>${escapeHtml(a)}</li>`)
+    .join("");
+  $("horizon-invalidations").innerHTML = (h.invalidation_conditions ?? [])
+    .map((c) => `<li>${escapeHtml(c)}</li>`)
+    .join("");
+}
+
+function renderPartners(data) {
+  const rows = data.partner_integrations ?? [];
+  const tbody = $("partners-tbody");
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="4" class="muted">No partner calls recorded.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = rows
+    .map((p) => {
+      const cls = p.status === "live_ok" ? "pill-ok" : p.status === "skipped" ? "pill-neutral" : "pill-err";
+      const ms = typeof p.elapsed_ms === "number" ? `${p.elapsed_ms} ms` : "—";
+      const note = p.note ? `<span class="quote-snippet">${escapeHtml(p.note)}</span>` : "";
+      return `
+        <tr>
+          <td><strong>${escapeHtml(p.builder)}</strong> · ${escapeHtml(p.service)}${note}</td>
+          <td><span class="pill ${cls}">${escapeHtml(p.status)}</span></td>
+          <td class="mono">${escapeHtml(ms)}</td>
+          <td class="mono">${escapeHtml(p.items_contributed)}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+function renderFootingTable(data) {
+  const orgs = data.propagation_orders?.order_2_dependent_organisations ?? [];
+  $("footing-count").textContent = `${orgs.length} link${orgs.length === 1 ? "" : "s"}`;
+  const tbody = $("footing-tbody");
+  if (!orgs.length) {
+    const ace = (data.partner_integrations ?? []).find((p) => p.builder === "ace");
+    const msg = ace?.note || "No bilateral supplier/customer links returned by osuwon-footing for this target/cutoff.";
+    tbody.innerHTML = `<tr><td colspan="6" class="muted">${escapeHtml(msg)}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = orgs
+    .map((o) => {
+      const dirLabel = o.direction === "relies_on_target" ? "Relies on target" : "Supplies target";
+      const supplies = [o.supplies, o.service].filter(Boolean).join(" — ");
+      const quoteHtml = o.quote ? `<span class="quote-snippet">“${escapeHtml(o.quote)}”</span>` : "";
+      const srcLink = o.source_url
+        ? `<a href="${escapeHtml(o.source_url)}" target="_blank" rel="noopener">${escapeHtml(o.source_type || "Primary source")}</a>`
+        : `<span class="muted">${escapeHtml(o.source)}</span>`;
+      return `
+        <tr>
+          <td><strong>${escapeHtml(o.organisation)}</strong></td>
+          <td><span class="pill pill-neutral">${escapeHtml(dirLabel)}</span></td>
+          <td>${escapeHtml(supplies || o.relation)}</td>
+          <td><span class="pill pill-warn mono">${escapeHtml(o.effect || "unknown")}</span></td>
+          <td class="mono">${escapeHtml(o.source_date || "—")}</td>
+          <td>${srcLink}${quoteHtml}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+function renderPortsTable(data) {
+  const ports = data.ports_assessed ?? [];
+  $("ports-count").textContent = `${ports.length} port${ports.length === 1 ? "" : "s"}`;
+  const tbody = $("ports-tbody");
+  if (!ports.length) {
+    const msg =
+      data.mode === "replay"
+        ? "Live current port telemetry intentionally excluded in Replay mode to prevent post-as_of data leakage."
+        : "No linked regional ports assessed for this target.";
+    tbody.innerHTML = `<tr><td colspan="7" class="muted">${escapeHtml(msg)}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = ports
+    .map((p) => {
+      const mc = p.marine_conditions ?? {};
+      const weather =
+        mc.wave_height_m !== undefined || mc.wind_gusts_kmh !== undefined
+          ? `${mc.wave_height_m ?? "—"} m · ${mc.wind_speed_kmh ?? "—"} km/h (gusts ${mc.wind_gusts_kmh ?? "—"})`
+          : "—";
+      const stevedores = (p.stevedores ?? []).join(", ") || "—";
+      return `
+        <tr>
+          <td><strong>${escapeHtml(p.port)}</strong> <span class="mono muted">${escapeHtml(p.locode)}</span></td>
+          <td class="mono">${escapeHtml(p.state || p.country)}</td>
+          <td><span class="pill ${riskClass(p.congestion_level)}">${escapeHtml(p.congestion_level)}</span></td>
+          <td class="mono">${escapeHtml(p.wait_hours)}h</td>
+          <td class="mono">${escapeHtml(weather)}</td>
+          <td>${escapeHtml(stevedores)}</td>
+          <td class="mono">${p.soci_critical_infrastructure ? "Yes (Critical)" : "—"}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+function renderAttributionAndUnknowns(data) {
+  const attr = data.attribution_separation ?? {};
+  const labels = {
+    delay_probability_and_scenario_source: "Delay probability & scenario projection",
+    bilateral_links_source: "Confirmed bilateral links (osuwon-footing #7039)",
+    port_telemetry_source: "Regional port telemetry (Countersign Maritime #6596)",
+  };
+  $("attribution-dl").innerHTML = Object.entries(attr)
+    .map(([k, v]) => `<dt>${escapeHtml(labels[k] || k)}</dt><dd>${escapeHtml(v)}</dd>`)
+    .join("");
+
+  $("unknowns-list").innerHTML = (data.unknowns ?? [])
+    .map((u) => `<li>${escapeHtml(u)}</li>`)
+    .join("");
+}
+
+function renderPrecedentAndContract(data) {
+  const prec = data.historical_precedent;
+  const precPanel = $("precedent-panel");
+  if (prec) {
+    precPanel.hidden = false;
+    $("precedent-title").textContent = prec.event ?? "";
+    $("precedent-date").textContent = prec.date ?? "";
+    $("precedent-facts").textContent = prec.confirmed_facts ?? "";
+    $("precedent-note").textContent = prec.note ?? "";
+    const link = $("precedent-link");
+    link.href = prec.source_url ?? "#";
+    link.textContent = prec.source_url ?? "Primary source";
+  } else {
+    precPanel.hidden = true;
+  }
+
+  const ce = data.contractual_exposure;
+  const contractPanel = $("contract-panel");
+  if (ce) {
+    contractPanel.hidden = false;
+    const verdict = ce.verdict || (ce.error ? "UNAVAILABLE" : "EVALUATED");
+    const pill = $("contract-verdict");
+    pill.textContent = verdict;
+    pill.className = `pill ${ce.error ? "pill-err" : verdict.toLowerCase() === "unclear" ? "pill-warn" : "pill-ok"}`;
+    $("contract-summary").textContent = ce.summary || ce.error || "";
+    const obs = Array.isArray(ce.obligations) ? ce.obligations : [];
+    $("contract-obligations").innerHTML = obs
+      .map((item) => `<li>${escapeHtml(typeof item === "string" ? item : JSON.stringify(item))}</li>`)
+      .join("");
+  } else {
+    contractPanel.hidden = true;
+  }
+}
+
+function showInspector(nodeInfo) {
+  state.selectedNodeId = nodeInfo.id;
+  $("insp-title").textContent = nodeInfo.title;
+  const badge = $("insp-badge");
+  badge.textContent = nodeInfo.badge;
+  badge.className = `pill ${nodeInfo.badgeClass}`;
+  $("insp-body").textContent = nodeInfo.body;
+
+  const metaEl = $("insp-meta");
+  metaEl.innerHTML = (nodeInfo.meta ?? [])
+    .map(([k, v, isLink]) => {
+      const valHtml = isLink && v
+        ? `<a href="${escapeHtml(v)}" target="_blank" rel="noopener">${escapeHtml(truncate(v, 54))}</a>`
+        : escapeHtml(v ?? "—");
+      return `<div><dt>${escapeHtml(k)}</dt><dd class="${isLink ? "" : "mono"}">${valHtml}</dd></div>`;
+    })
+    .join("");
+
+  // Highlight selected node & connected edges in SVG
+  const svg = $("propagation-svg");
+  svg.querySelectorAll(".svg-node").forEach((el) => {
+    el.classList.toggle("selected", el.dataset.nodeId === nodeInfo.id);
+  });
+  svg.querySelectorAll(".svg-edge").forEach((el) => {
+    const connected = el.dataset.from === nodeInfo.id || el.dataset.to === nodeInfo.id;
+    el.classList.toggle("active", connected);
+    el.classList.toggle("dim", !connected);
+  });
+}
+
+function renderGraph(data) {
+  const svg = $("propagation-svg");
+  const empty = $("graph-empty");
+  state.nodeIndex.clear();
+
+  const ports = data.ports_assessed ?? [];
+  const orgs = data.propagation_orders?.order_2_dependent_organisations ?? [];
+  const industries = data.propagation_orders?.order_3_industries_and_regions ?? [];
+
+  const leftCount = ports.length;
+  const rightTopCount = orgs.length;
+  const rightBotCount = industries.length;
+  const rightTotal = rightTopCount + rightBotCount + (rightTopCount > 0 && rightBotCount > 0 ? 1 : 0);
+
+  const rowH = 58;
+  const rows = Math.max(4, leftCount, rightTotal);
+  const svgH = Math.max(420, 74 + rows * rowH + 24);
+  const svgW = 920;
+  svg.setAttribute("viewBox", `0 0 ${svgW} ${svgH}`);
+
+  const centerNode = {
+    id: "target-root",
+    x: 345,
+    y: Math.round(svgH / 2 - 36),
+    w: 220,
+    h: 72,
+    title: data.target,
+    sub: data.corporate_identity?.lei ? `LEI ${data.corporate_identity.lei}` : `${data.mode.toUpperCase()} · ${data.duration}`,
+    kind: "target",
+    info: {
+      id: "target-root",
+      title: data.target,
+      badge: `${String(data.risk_level || "moderate").toUpperCase()} · ${Math.round((data.delay_probability ?? 0) * 100)}%`,
+      badgeClass: riskClass(data.risk_level),
+      body: data.summary,
+      meta: [
+        ["Legal Name (GLEIF)", data.corporate_identity?.legal_name || "Unresolved"],
+        ["GLEIF LEI (#6515)", data.corporate_identity?.lei || "—"],
+        ["Shared Infra Causal", String(data.shared_infra_is_causal)],
+        ["Order 1 Direct Services", (data.propagation_orders?.order_1_direct ?? []).join("; ") || "—"],
+      ],
+    },
+  };
+  state.nodeIndex.set(centerNode.id, centerNode.info);
+
+  const placedNodes = [centerNode];
+  const edges = [];
+
+  // Left column: Regional gateway ports (#6596)
+  const portStartY = Math.round((svgH - Math.max(1, leftCount) * rowH) / 2) + 8;
+  const isDirectPortOp = String(data.target || "").toLowerCase().includes("dp world");
+  ports.forEach((p, i) => {
+    const id = `port:${p.locode}`;
+    const y = portStartY + i * rowH;
+    const mc = p.marine_conditions ?? {};
+    const info = {
+      id,
+      title: `Port of ${p.port} (${p.locode})`,
+      badge: `${String(p.congestion_level).toUpperCase()} · ${p.wait_hours}h`,
+      badgeClass: riskClass(p.congestion_level),
+      body: isDirectPortOp
+        ? `Confirmed DP World container terminal port. Live Open-Meteo marine telemetry reports ${p.congestion_level} disruption (${p.wait_hours}h est. wait).`
+        : `Regional Australian gateway context via Countersign Maritime (#6596). Live Open-Meteo marine telemetry reports ${p.congestion_level} disruption (${p.wait_hours}h est. wait). Specific supplier-to-port routing is unverified unless explicitly sourced.`,
+      meta: [
+        ["Evidence Class", "live_telemetry"],
+        ["State / SOCI Critical", `${p.state || p.country} · ${p.soci_critical_infrastructure ? "SOCI Critical" : "Standard"}`],
+        ["Wave / Wind / Gusts", `${mc.wave_height_m ?? "—"}m / ${mc.wind_speed_kmh ?? "—"} km/h / ${mc.wind_gusts_kmh ?? "—"} km/h`],
+        ["Stevedores", (p.stevedores ?? []).join(", ") || "—"],
+      ],
+    };
+    state.nodeIndex.set(id, info);
+    placedNodes.push({
+      id,
+      x: 24,
+      y,
+      w: 224,
+      h: 46,
+      title: `${p.port} (${p.locode})`,
+      sub: `${String(p.congestion_level).toUpperCase()} · ${p.wait_hours}h · ${mc.wind_gusts_kmh ?? "—"} km/h`,
+      kind: "port",
+      info,
+    });
+    edges.push({
+      from: id,
+      to: centerNode.id,
+      x1: 248,
+      y1: y + 23,
+      x2: centerNode.x,
+      y2: centerNode.y + 36,
+      cls: isDirectPortOp ? "port-confirmed" : "port-unverified",
+    });
+  });
+
+  // Right column: Order 2 osuwon-footing orgs (top) + Order 3 industries (bottom)
+  const rightItems = [];
+  orgs.forEach((o, idx) => {
+    const id = `org:${idx}:${o.organisation}`;
+    const dirTag = o.direction === "relies_on_target" ? "Relies on target" : "Supplies target";
+    const info = {
+      id,
+      title: o.organisation,
+      badge: `effect: ${o.effect || "unknown"}`,
+      badgeClass: "pill-warn",
+      body: o.quote ? `Verbatim source quote: “${o.quote}”` : o.relation,
+      meta: [
+        ["Provider", "osuwon-footing by ace (#7039)"],
+        ["Direction", dirTag],
+        ["Supplies / Service", [o.supplies, o.service].filter(Boolean).join(" — ") || o.relation],
+        ["Document Date / Status", `${o.source_date || "—"} · ${o.status || "current"}`],
+        ["Port Linkage", o.port_linkage || "unverified_not_in_source"],
+        ["Primary Source URL", o.source_url || "", true],
+      ],
+    };
+    state.nodeIndex.set(id, info);
+    rightItems.push({
+      id,
+      title: o.organisation,
+      sub: `${dirTag} · effect:${o.effect || "unknown"}`,
+      kind: "org",
+      cls: "org-link",
+      info,
+    });
+  });
+
+  if (orgs.length > 0 && industries.length > 0) {
+    rightItems.push({ spacer: true });
+  }
+
+  industries.forEach((ind, idx) => {
+    const id = `ind:${idx}:${ind.industry}`;
+    const info = {
+      id,
+      title: ind.industry,
+      badge: "scenario_projection",
+      badgeClass: "pill-neutral",
+      body: ind.mechanism,
+      meta: [
+        ["Evidence Class", ind.evidence_class || "scenario_projection"],
+        ["Regions", (ind.regions ?? []).join(", ") || "—"],
+        ["Reference Basis", ind.reference_source || "—"],
+      ],
+    };
+    state.nodeIndex.set(id, info);
+    rightItems.push({
+      id,
+      title: ind.industry,
+      sub: `${(ind.regions ?? []).slice(0, 3).join(", ")} · scenario`,
+      kind: "ind",
+      cls: "ind-link",
+      info,
+    });
+  });
+
+  const rightStartY = Math.round((svgH - Math.max(1, rightItems.length) * rowH) / 2) + 8;
+  rightItems.forEach((item, i) => {
+    if (item.spacer) return;
+    const y = rightStartY + i * rowH;
+    placedNodes.push({
+      id: item.id,
+      x: 644,
+      y,
+      w: 252,
+      h: 46,
+      title: item.title,
+      sub: item.sub,
+      kind: item.kind,
+      info: item.info,
+    });
+    edges.push({
+      from: centerNode.id,
+      to: item.id,
+      x1: centerNode.x + centerNode.w,
+      y1: centerNode.y + 36,
+      x2: 644,
+      y2: y + 23,
+      cls: item.cls,
+    });
+  });
+
+  const colHeaders = `
+    <text x="24" y="26" class="svg-col-label">Regional Gateway Ports (#6596)</text>
+    <text x="345" y="26" class="svg-col-label">Target &amp; GLEIF LEI (#6515)</text>
+    <text x="644" y="26" class="svg-col-label">Footing Links (#7039) &amp; Industries</text>
+  `;
+
+  const edgeSvg = edges
+    .map((e) => {
+      const cx1 = Math.round(e.x1 + (e.x2 - e.x1) * 0.48);
+      const cx2 = Math.round(e.x2 - (e.x2 - e.x1) * 0.48);
+      return `<path class="svg-edge ${e.cls}" data-from="${escapeHtml(e.from)}" data-to="${escapeHtml(e.to)}" d="M ${e.x1} ${e.y1} C ${cx1} ${e.y1}, ${cx2} ${e.y2}, ${e.x2} ${e.y2}" />`;
+    })
+    .join("");
+
+  const nodeSvg = placedNodes
+    .map((n) => {
+      const titleY = n.kind === "target" ? n.y + 30 : n.y + 19;
+      const subY = n.kind === "target" ? n.y + 50 : n.y + 35;
+      const maxTitle = n.kind === "target" ? 26 : n.kind === "port" ? 27 : 31;
+      const maxSub = n.kind === "target" ? 28 : n.kind === "port" ? 31 : 35;
+      return `
+        <g class="svg-node type-${n.kind}" data-node-id="${escapeHtml(n.id)}" tabindex="0" role="button" aria-label="${escapeHtml(n.title)}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" />
+          <text x="${n.x + 12}" y="${titleY}" class="svg-node-title">${escapeHtml(truncate(n.title, maxTitle))}</text>
+          <text x="${n.x + 12}" y="${subY}" class="svg-node-sub">${escapeHtml(truncate(n.sub, maxSub))}</text>
+        </g>
+      `;
+    })
+    .join("");
+
+  svg.innerHTML = `${colHeaders}<g>${edgeSvg}</g><g>${nodeSvg}</g>`;
+  empty.hidden = true;
+
+  svg.querySelectorAll(".svg-node").forEach((el) => {
+    const activate = () => {
+      const info = state.nodeIndex.get(el.dataset.nodeId);
+      if (info) showInspector(info);
+    };
+    el.addEventListener("click", activate);
+    el.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        activate();
+      }
+    });
+  });
+
+  // Auto-select first confirmed Footing link if available, else target node
+  const firstOrg = placedNodes.find((n) => n.kind === "org");
+  showInspector((firstOrg ?? centerNode).info);
+}
+
+async function runPropagation(ev) {
+  if (ev) ev.preventDefault();
+  const payload = buildPayload();
+  if (!payload.shipment) {
+    $("error-banner").textContent = "Enter a target organisation, Australian port, or shipment route to run propagation.";
+    $("error-banner").hidden = false;
+    return;
+  }
+  state.lastPayload = payload;
+  $("error-banner").hidden = true;
+
+  const btn = $("run-btn");
+  const svg = $("propagation-svg");
+  const chip = $("desk-status");
+  const chipText = $("desk-status-text");
+  btn.disabled = true;
+  btn.textContent = "Running…";
+  svg.classList.add("loading");
+  chip.className = "status-chip warn";
+  chipText.textContent = "Querying live miners";
+
+  const t0 = performance.now();
+  try {
+    const res = await fetch("/api/miners/countersign-supply-chain/propagate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const elapsed = Math.round(performance.now() - t0);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+    state.lastResponse = data;
+    state.activeHorizon = data.duration || state.duration;
+
+    $("meta-target").textContent = data.target || payload.shipment;
+    $("meta-lei").textContent = data.corporate_identity?.lei || "Not indexed";
+    $("meta-causal").textContent = String(data.shared_infra_is_causal);
+    $("meta-checked").textContent = data.checked_at ? data.checked_at.replace("T", " ").slice(0, 19) + "Z" : "—";
+
+    const rPill = $("risk-pill");
+    rPill.textContent = String(data.risk_level || "moderate").toUpperCase();
+    rPill.className = `pill ${riskClass(data.risk_level)}`;
+    $("model-prob").textContent = `${Math.round((data.delay_probability ?? 0) * 100)}%`;
+    $("model-mode").textContent = data.mode === "replay" ? `REPLAY (${data.as_of || "cutoff"})` : `${String(data.mode).toUpperCase()} · ${data.duration}`;
+    $("model-latency").textContent = `${elapsed} ms`;
+
+    syncHorizonTabs();
+    renderPartners(data);
+    renderPrecedentAndContract(data);
+    renderFootingTable(data);
+    renderPortsTable(data);
+    renderAttributionAndUnknowns(data);
+    renderGraph(data);
+    $("raw-json-pre").textContent = JSON.stringify(data, null, 2);
+
+    chip.className = "status-chip";
+    chipText.textContent = `Live · ${elapsed} ms`;
+  } catch (err) {
+    $("error-banner").textContent = `Propagation request failed: ${err instanceof Error ? err.message : String(err)}`;
+    $("error-banner").hidden = false;
+    chip.className = "status-chip down";
+    chipText.textContent = "Request failed";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Run propagation";
+    svg.classList.remove("loading");
+  }
+}
+
+// Event wiring
+document.querySelectorAll(".preset-chip").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".preset-chip").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    $("input-target").value = btn.dataset.target || "";
+    if (btn.dataset.mode) setMode(btn.dataset.mode);
+    if (btn.dataset.duration) setDuration(btn.dataset.duration);
+    void runPropagation();
+  });
+});
+
+document.querySelectorAll("[data-mode-val]").forEach((btn) => {
+  btn.addEventListener("click", () => setMode(btn.dataset.modeVal));
+});
+
+document.querySelectorAll("[data-dur-val]").forEach((btn) => {
+  btn.addEventListener("click", () => setDuration(btn.dataset.durVal));
+});
+
+document.querySelectorAll("[data-htab]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.activeHorizon = btn.dataset.htab;
+    syncHorizonTabs();
+  });
+});
+
+$("cascade-form").addEventListener("submit", runPropagation);
+
+$("fill-sla-btn").addEventListener("click", () => {
+  $("input-contract").value = SAMPLE_SLA;
+});
+
+$("clear-sla-btn").addEventListener("click", () => {
+  $("input-contract").value = "";
+});
+
+$("copy-curl-btn").addEventListener("click", async () => {
+  const btn = $("copy-curl-btn");
+  try {
+    await navigator.clipboard.writeText(buildCurl(buildPayload()));
+    btn.textContent = "Copied curl";
+    setTimeout(() => { btn.textContent = "Copy curl"; }, 1800);
+  } catch {
+    btn.textContent = "Copy failed";
+  }
+});
+
+$("toggle-json-btn").addEventListener("click", () => {
+  const panel = $("raw-json-panel");
+  const open = panel.hidden;
+  panel.hidden = !open;
+  $("toggle-json-btn").setAttribute("aria-expanded", String(open));
+  if (open) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+
+$("copy-json-btn").addEventListener("click", async () => {
+  const btn = $("copy-json-btn");
+  if (!state.lastResponse) return;
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(state.lastResponse, null, 2));
+    btn.textContent = "Copied JSON";
+    setTimeout(() => { btn.textContent = "Copy JSON"; }, 1800);
+  } catch {
+    btn.textContent = "Copy failed";
+  }
+});
+
+// Auto-run default benchmark scenario on first load so the desk opens populated with live data
+void runPropagation();

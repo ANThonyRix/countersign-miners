@@ -76,6 +76,16 @@ describe("Wave 5: Supply-Chain & Logistics Propagation Engine", () => {
       );
       assert.ok(catalog.miners.some((m) => m.slug === "countersign-supply-chain"));
       assert.ok(catalog.miners.length >= 15);
+
+      const cascadeHtml = await fetch(`${base}/cascade.html`);
+      assert.equal(cascadeHtml.status, 200);
+      assert.ok((await cascadeHtml.text()).includes("Supply-Chain &amp; Logistics Propagation Desk"));
+
+      const cascadeCss = await fetch(`${base}/miners/cascade.css`);
+      assert.equal(cascadeCss.status, 200);
+
+      const cascadeJs = await fetch(`${base}/miners/cascade.js`);
+      assert.equal(cascadeJs.status, 200);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

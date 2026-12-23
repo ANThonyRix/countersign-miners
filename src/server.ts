@@ -151,7 +151,23 @@ export function createMinerServer(screener = SanctionsScreener.fromFile(SANCTION
         return method === "HEAD" ? res.end() : res.end(bytes);
       }
 
-      if ((method === "GET" || method === "HEAD") && (p === "/miners/miners.css" || p === "/miners/miners.js")) {
+      // Serve the Telegraph Cascade Propagation Desk UI at /cascade.html, /cascade, and /cascade/
+      if ((method === "GET" || method === "HEAD") && (p === "/cascade" || p === "/cascade/" || p === "/cascade.html")) {
+        const htmlFile = path.join(WEB_DIR, "cascade.html");
+        const bytes = readFileSync(htmlFile);
+        res.writeHead(200, {
+          ...SECURITY_HEADERS,
+          "content-type": "text/html; charset=utf-8",
+          "content-length": bytes.length,
+          "cache-control": "no-cache",
+        });
+        return method === "HEAD" ? res.end() : res.end(bytes);
+      }
+
+      if (
+        (method === "GET" || method === "HEAD") &&
+        (p === "/miners/miners.css" || p === "/miners/miners.js" || p === "/miners/cascade.css" || p === "/miners/cascade.js")
+      ) {
         const assetName = path.basename(p);
         const assetFile = path.join(WEB_DIR, assetName);
         const bytes = readFileSync(assetFile);
