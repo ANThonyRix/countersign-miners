@@ -192,12 +192,58 @@ function renderPortsTable(data) {
     .join("");
 }
 
+function renderGridTable(data) {
+  const zones = data.grid_exposure ?? [];
+  $("grid-count").textContent = `${zones.length} zone${zones.length === 1 ? "" : "s"}`;
+  const tbody = $("grid-tbody");
+  if (!zones.length) {
+    const msg =
+      data.mode === "replay"
+        ? "Current rolling AEMO NEM spot window excluded in Replay mode to prevent post-as_of leakage."
+        : "No NEM electricity zones mapped or returned for this target.";
+    tbody.innerHTML = `<tr><td colspan="6" class="muted">${escapeHtml(msg)}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = zones
+    .map((g) => {
+      const avg = g.window_average_aud_mwh !== null ? `A$${Number(g.window_average_aud_mwh).toFixed(1)}` : "—";
+      const peak = g.window_peak_aud_mwh !== null ? `A$${Number(g.window_peak_aud_mwh).toFixed(1)}` : "—";
+      const diffPct = g.change_vs_normal_pct !== null ? `${g.change_vs_normal_pct >= 0 ? "+" : ""}${Number(g.change_vs_normal_pct).toFixed(1)}%` : "—";
+      const shock =
+        g.total_spot_cost_change_aud !== null
+          ? `${g.total_spot_cost_change_aud >= 0 ? "+" : "-"}A$${Math.abs(Math.round(g.total_spot_cost_change_aud)).toLocaleString("en-US")}`
+          : "—";
+      const diffCls =
+        g.change_vs_normal_pct !== null && g.change_vs_normal_pct >= 50
+          ? "pill-err"
+          : g.change_vs_normal_pct !== null && g.change_vs_normal_pct >= 15
+            ? "pill-warn"
+            : "pill-ok";
+      const sectors = (g.top_sectors ?? [])
+        .slice(0, 3)
+        .map((s) => `${truncate(s.sector, 28)} (${s.anzsic})`)
+        .join("; ");
+      return `
+        <tr>
+          <td><strong>${escapeHtml(g.region)}</strong> <span class="mono muted">${escapeHtml(g.state)}</span></td>
+          <td class="mono">${escapeHtml(g.window_start_utc.replace("T", " ").slice(0, 16) + "Z")} (${escapeHtml(g.window_hours)}h)</td>
+          <td class="mono">${escapeHtml(avg)} / ${escapeHtml(peak)}</td>
+          <td><span class="pill ${diffCls} mono">${escapeHtml(diffPct)}</span></td>
+          <td class="mono">${escapeHtml(shock)}</td>
+          <td>${escapeHtml(sectors || "—")}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
 function renderAttributionAndUnknowns(data) {
   const attr = data.attribution_separation ?? {};
   const labels = {
     delay_probability_and_scenario_source: "Delay probability & scenario projection",
     bilateral_links_source: "Confirmed bilateral links (osuwon-footing #7039)",
     port_telemetry_source: "Regional port telemetry (Countersign Maritime #6596)",
+    grid_exposure_source: "Regional electricity grid exposure (Chrysolite494 AEMO #6895)",
   };
   $("attribution-dl").innerHTML = Object.entries(attr)
     .map(([k, v]) => `<dt>${escapeHtml(labels[k] || k)}</dt><dd>${escapeHtml(v)}</dd>`)
@@ -317,10 +363,17 @@ function renderGraph(data) {
   state.nodeIndex.clear();
 
   const ports = data.ports_assessed ?? [];
+  const grids = data.grid_exposure ?? [];
   const orgs = data.propagation_orders?.order_2_dependent_organisations ?? [];
   const industries = data.propagation_orders?.order_3_industries_and_regions ?? [];
 
-  const leftCount = ports.length;
+  const leftItems = [];
+  const isDirectPortOp = String(data.target || "").toLowerCase().includes("dp world");
+  ports.forEach((p) => leftItems.push({ kind: "port", p }));
+  if (ports.length > 0 && grids.length > 0) leftItems.push({ spacer: true });
+  grids.forEach((g) => leftItems.push({ kind: "grid", g }));
+
+  const leftCount = leftItems.length;
   const rightTopCount = orgs.length;
   const rightBotCount = industries.length;
   const rightTotal = rightTopCount + rightBotCount + (rightTopCount > 0 && rightBotCount > 0 ? 1 : 0);
@@ -359,49 +412,96 @@ function renderGraph(data) {
   const placedNodes = [centerNode];
   const edges = [];
 
-  // Left column: Regional gateway ports (#6596)
-  const portStartY = Math.round((svgH - Math.max(1, leftCount) * rowH) / 2) + 8;
-  const isDirectPortOp = String(data.target || "").toLowerCase().includes("dp world");
-  ports.forEach((p, i) => {
-    const id = `port:${p.locode}`;
-    const y = portStartY + i * rowH;
-    const mc = p.marine_conditions ?? {};
-    const info = {
-      id,
-      title: `Port of ${p.port} (${p.locode})`,
-      badge: `${String(p.congestion_level).toUpperCase()} · ${p.wait_hours}h`,
-      badgeClass: riskClass(p.congestion_level),
-      body: isDirectPortOp
-        ? `Confirmed DP World container terminal port. Live Open-Meteo marine telemetry reports ${p.congestion_level} disruption (${p.wait_hours}h est. wait).`
-        : `Regional Australian gateway context via Countersign Maritime (#6596). Live Open-Meteo marine telemetry reports ${p.congestion_level} disruption (${p.wait_hours}h est. wait). Specific supplier-to-port routing is unverified unless explicitly sourced.`,
-      meta: [
-        ["Evidence Class", "live_telemetry"],
-        ["State / SOCI Critical", `${p.state || p.country} · ${p.soci_critical_infrastructure ? "SOCI Critical" : "Standard"}`],
-        ["Wave / Wind / Gusts", `${mc.wave_height_m ?? "—"}m / ${mc.wind_speed_kmh ?? "—"} km/h / ${mc.wind_gusts_kmh ?? "—"} km/h`],
-        ["Stevedores", (p.stevedores ?? []).join(", ") || "—"],
-      ],
-    };
-    state.nodeIndex.set(id, info);
-    placedNodes.push({
-      id,
-      x: 24,
-      y,
-      w: 224,
-      h: 46,
-      title: `${p.port} (${p.locode})`,
-      sub: `${String(p.congestion_level).toUpperCase()} · ${p.wait_hours}h · ${mc.wind_gusts_kmh ?? "—"} km/h`,
-      kind: "port",
-      info,
-    });
-    edges.push({
-      from: id,
-      to: centerNode.id,
-      x1: 248,
-      y1: y + 23,
-      x2: centerNode.x,
-      y2: centerNode.y + 36,
-      cls: isDirectPortOp ? "port-confirmed" : "port-unverified",
-    });
+  // Left column: Regional gateway ports (#6596) + AEMO NEM grid (#6895)
+  const leftStartY = Math.round((svgH - Math.max(1, leftCount) * rowH) / 2) + 8;
+  leftItems.forEach((entry, i) => {
+    if (entry.spacer) return;
+    const y = leftStartY + i * rowH;
+    if (entry.kind === "port") {
+      const p = entry.p;
+      const id = `port:${p.locode}`;
+      const mc = p.marine_conditions ?? {};
+      const info = {
+        id,
+        title: `Port of ${p.port} (${p.locode})`,
+        badge: `${String(p.congestion_level).toUpperCase()} · ${p.wait_hours}h`,
+        badgeClass: riskClass(p.congestion_level),
+        body: isDirectPortOp
+          ? `Confirmed DP World container terminal port. Live Open-Meteo marine telemetry reports ${p.congestion_level} disruption (${p.wait_hours}h est. wait).`
+          : `Regional Australian gateway context via Countersign Maritime (#6596). Live Open-Meteo marine telemetry reports ${p.congestion_level} disruption (${p.wait_hours}h est. wait). Specific supplier-to-port routing is unverified unless explicitly sourced.`,
+        meta: [
+          ["Evidence Class", "live_telemetry"],
+          ["State / SOCI Critical", `${p.state || p.country} · ${p.soci_critical_infrastructure ? "SOCI Critical" : "Standard"}`],
+          ["Wave / Wind / Gusts", `${mc.wave_height_m ?? "—"}m / ${mc.wind_speed_kmh ?? "—"} km/h / ${mc.wind_gusts_kmh ?? "—"} km/h`],
+          ["Stevedores", (p.stevedores ?? []).join(", ") || "—"],
+        ],
+      };
+      state.nodeIndex.set(id, info);
+      placedNodes.push({
+        id,
+        x: 24,
+        y,
+        w: 224,
+        h: 46,
+        title: `${p.port} (${p.locode})`,
+        sub: `${String(p.congestion_level).toUpperCase()} · ${p.wait_hours}h · ${mc.wind_gusts_kmh ?? "—"} km/h`,
+        kind: "port",
+        info,
+      });
+      edges.push({
+        from: id,
+        to: centerNode.id,
+        x1: 248,
+        y1: y + 23,
+        x2: centerNode.x,
+        y2: centerNode.y + 36,
+        cls: isDirectPortOp ? "port-confirmed" : "port-unverified",
+      });
+    } else if (entry.kind === "grid") {
+      const g = entry.g;
+      const id = `grid:${g.region}`;
+      const avg = g.window_average_aud_mwh !== null ? `A$${Number(g.window_average_aud_mwh).toFixed(1)}/MWh` : "—";
+      const diffPct = g.change_vs_normal_pct !== null ? `${g.change_vs_normal_pct >= 0 ? "+" : ""}${Number(g.change_vs_normal_pct).toFixed(1)}%` : "—";
+      const shock =
+        g.total_spot_cost_change_aud !== null
+          ? `${g.total_spot_cost_change_aud >= 0 ? "+" : "-"}A$${Math.abs(Math.round(g.total_spot_cost_change_aud)).toLocaleString("en-US")}`
+          : "—";
+      const info = {
+        id,
+        title: `AEMO NEM ${g.region} (${g.state})`,
+        badge: `${avg} (${diffPct})`,
+        badgeClass: g.change_vs_normal_pct !== null && g.change_vs_normal_pct >= 50 ? "pill-err" : g.change_vs_normal_pct !== null && g.change_vs_normal_pct >= 15 ? "pill-warn" : "pill-ok",
+        body: g.outage_note,
+        meta: [
+          ["Provider", "Chrysolite494 / AEMO Grid Exposure (#6895)"],
+          ["Window (UTC)", `${g.window_start_utc} (${g.window_hours}h)`],
+          ["Avg / Peak / Normal", `${avg} / A$${g.window_peak_aud_mwh ?? "—"} / A$${g.normal_aud_mwh ?? "—"}`],
+          ["State Spot Shock", `${shock} (supply_lost: null)`],
+          ["Top Sectors", (g.top_sectors ?? []).slice(0, 3).map((s) => `${s.sector} (${s.anzsic})`).join("; ") || "—"],
+        ],
+      };
+      state.nodeIndex.set(id, info);
+      placedNodes.push({
+        id,
+        x: 24,
+        y,
+        w: 224,
+        h: 46,
+        title: `AEMO Grid ${g.region} (${g.state})`,
+        sub: `${avg} · ${diffPct} vs normal`,
+        kind: "grid",
+        info,
+      });
+      edges.push({
+        from: id,
+        to: centerNode.id,
+        x1: 248,
+        y1: y + 23,
+        x2: centerNode.x,
+        y2: centerNode.y + 36,
+        cls: "grid-link",
+      });
+    }
   });
 
   // Right column: Order 2 osuwon-footing orgs (top) + Order 3 industries (bottom)
@@ -491,7 +591,7 @@ function renderGraph(data) {
   });
 
   const colHeaders = `
-    <text x="24" y="26" class="svg-col-label">Regional Gateway Ports (#6596)</text>
+    <text x="24" y="26" class="svg-col-label">Ports (#6596) &amp; AEMO Grid (#6895)</text>
     <text x="345" y="26" class="svg-col-label">Target &amp; GLEIF LEI (#6515)</text>
     <text x="644" y="26" class="svg-col-label">Footing Links (#7039) &amp; Industries</text>
   `;
@@ -594,6 +694,7 @@ async function runPropagation(ev) {
     renderPrecedentAndContract(data);
     renderFootingTable(data);
     renderPortsTable(data);
+    renderGridTable(data);
     renderAttributionAndUnknowns(data);
     renderGraph(data);
     $("raw-json-pre").textContent = JSON.stringify(data, null, 2);

@@ -14,6 +14,7 @@
   --warn: #fbbf24;
   --err: #f87171;
   --port-tint: #60a5fa;
+  --grid-tint: #c084fc;
   --org-tint: #34d399;
   --ind-tint: #fbbf24;
   --font-text: "Figtree", system-ui, -apple-system, sans-serif;
@@ -389,6 +390,7 @@ button, input, textarea { font: inherit; color: inherit; }
 .legend li { display: inline-flex; align-items: center; gap: 6px; }
 .swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
 .swatch-port { background: var(--port-tint); }
+.swatch-grid { background: var(--grid-tint); }
 .swatch-org { background: var(--org-tint); }
 .swatch-ind { background: var(--ind-tint); }
 
@@ -423,6 +425,7 @@ button, input, textarea { font: inherit; color: inherit; }
 }
 .svg-edge.port-unverified { stroke-dasharray: 4 4; stroke: rgba(96, 165, 250, 0.52); }
 .svg-edge.port-confirmed { stroke: rgba(96, 165, 250, 0.85); }
+.svg-edge.grid-link { stroke-dasharray: 4 3; stroke: rgba(192, 132, 252, 0.65); }
 .svg-edge.org-link { stroke: rgba(52, 211, 153, 0.72); }
 .svg-edge.ind-link { stroke: rgba(251, 191, 36, 0.55); stroke-dasharray: 2 3; }
 .svg-edge.active { stroke: var(--accent); stroke-width: 2.3; opacity: 1; }
@@ -447,6 +450,7 @@ button, input, textarea { font: inherit; color: inherit; }
 }
 .svg-node.type-target rect { fill: #152236; stroke: var(--accent); stroke-width: 1.6; }
 .svg-node.type-port rect { stroke: rgba(96, 165, 250, 0.65); }
+.svg-node.type-grid rect { stroke: rgba(192, 132, 252, 0.7); }
 .svg-node.type-org rect { stroke: rgba(52, 211, 153, 0.65); }
 .svg-node.type-ind rect { stroke: rgba(251, 191, 36, 0.55); }
 .svg-node-title { fill: var(--ink); font-size: 12px; font-weight: 600; font-family: var(--font-text); }
