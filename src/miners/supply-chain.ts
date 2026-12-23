@@ -1,0 +1,1036 @@
+import { fetchJson } from "../lib/http.ts";
+import { assessShipmentDelayRisk, checkPortCongestion, matchPort, type PortCongestionResult } from "./maritime.ts";
+import { corporateRegistryLookup } from "./registry.ts";
+
+export type DisruptionDuration = "24h" | "7d" | "30d";
+export type CascadeMode = "live" | "detonate" | "replay";
+
+export interface SupplyChainQuery {
+  target: string;
+  duration?: DisruptionDuration;
+  mode?: CascadeMode;
+  as_of?: string;
+  contract_terms?: string;
+  depth?: number;
+}
+
+export interface MapNode {
+  id: string;
+  type: "organisation" | "port" | "stevedore" | "industry" | "supplier" | "customer";
+  name: string;
+  evidence_class: "confirmed_public_link" | "live_telemetry" | "scenario_projection";
+  source: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface MapLink {
+  from: string;
+  to: string;
+  relation: string;
+  order: 1 | 2 | 3;
+  evidence_class: "confirmed_public_link" | "live_telemetry" | "scenario_projection";
+  source: string;
+  source_url?: string;
+  source_date?: string;
+}
+
+export interface PartnerIntegrationStatus {
+  builder: string;
+  service: string;
+  endpoint: string;
+  status: "live_ok" | "skipped" | "unavailable";
+  elapsed_ms?: number;
+  items_contributed: number;
+  note?: string;
+}
+
+export interface HorizonProjection {
+  duration: DisruptionDuration;
+  evidence_class: "scenario_projection";
+  estimated_delay_risk: "low" | "moderate" | "high" | "critical";
+  operational_impact: string;
+  affected_industries: string[];
+  assumptions: string[];
+  invalidation_conditions: string[];
+}
+
+export interface SupplyChainPropagationResult {
+  // Standard SHIPMENT_DELAY_RISK_GENERAL fields (Telegraph intent_mapping compatible)
+  target: string;
+  mode: CascadeMode;
+  simulated: boolean;
+  duration: DisruptionDuration;
+  as_of: string | null;
+  risk_level: "low" | "moderate" | "high" | "critical";
+  delay_probability: number;
+  factors: string[];
+  summary: string;
+  answer: string;
+  confidence: number;
+
+  // Cross-organisation & cross-industry Cascade intelligence
+  shared_infra_is_causal: false;
+  corporate_identity: {
+    legal_name: string | null;
+    lei: string | null;
+    jurisdiction: string | null;
+    parent_entity: { legal_name: string; lei: string } | null;
+    ultimate_parent_entity: { legal_name: string; lei: string } | null;
+    source: string;
+  } | null;
+  ports_assessed: Array<{
+    port: string;
+    locode: string;
+    country: string;
+    state?: string;
+    congestion_level: string;
+    wait_hours: number;
+    stevedores?: string[];
+    soci_critical_infrastructure?: boolean;
+    exposed_industries?: string[];
+    marine_conditions?: PortCongestionResult["marine_conditions"];
+  }>;
+  propagation_orders: {
+    order_1_direct: string[];
+    order_2_dependent_organisations: Array<{
+      organisation: string;
+      direction: "relies_on_target" | "supplies_target";
+      relation: string;
+      evidence_class: "confirmed_public_link";
+      source: string;
+      source_url?: string;
+      source_date?: string;
+    }>;
+    order_3_industries_and_regions: Array<{
+      industry: string;
+      regions: string[];
+      mechanism: string;
+      evidence_class: "confirmed_public_link" | "scenario_projection";
+      reference_source: string;
+    }>;
+  };
+  horizons: Record<DisruptionDuration, HorizonProjection>;
+  historical_precedent: {
+    event: string;
+    date: string;
+    confirmed_facts: string;
+    source_url: string;
+    note: string;
+  } | null;
+  contractual_exposure: {
+    provider: string;
+    verdict?: string;
+    summary?: string;
+    obligations?: unknown;
+    missing?: unknown;
+    error?: string;
+  } | null;
+  map: {
+    nodes: MapNode[];
+    links: MapLink[];
+  };
+  partner_integrations: PartnerIntegrationStatus[];
+  unknowns: string[];
+  sources: string[];
+  checked_at: string;
+}
+
+interface AceFootingSource {
+  name?: string;
+  url?: string;
+  date?: string;
+}
+
+interface AceFootingLink {
+  from?: string;
+  to?: string;
+  relation?: string;
+  strength?: string;
+  group?: string;
+}
+
+interface AceFootingNode {
+  id?: string;
+  type?: string;
+  name?: string;
+}
+
+interface AceFootingResponse {
+  miner?: string;
+  sources?: AceFootingSource[];
+  result?: {
+    recognised?: boolean;
+    name?: string;
+    relies_on_it?: Array<{ name?: string; organisation?: string; relation?: string; source?: string; url?: string; date?: string }>;
+    sells_to_it?: Array<{ name?: string; organisation?: string; relation?: string; source?: string; url?: string; date?: string }>;
+    map?: {
+      nodes?: AceFootingNode[];
+      links?: AceFootingLink[];
+    };
+  };
+}
+
+interface SenseiContractResponse {
+  verdict?: string;
+  summary?: string;
+  obligations?: unknown;
+  missing?: unknown;
+  answer?: string;
+}
+
+interface SupplyChainProfile {
+  key: string;
+  canonicalName: string;
+  aliases: string[];
+  aceQueryName: string | null;
+  registryQuery: string | null;
+  linkedPorts: string[];
+  regions: string[];
+  order1Services: string[];
+  industryLinks: Array<{
+    industry: string;
+    regions: string[];
+    mechanism: string;
+    reference_source: string;
+  }>;
+  horizons: Record<DisruptionDuration, { risk: "low" | "moderate" | "high" | "critical"; impact: string; assumptions: string[] }>;
+  precedent?: {
+    event: string;
+    date: string;
+    confirmed_facts: string;
+    source_url: string;
+  };
+}
+
+const AU_SUPPLY_CHAIN_PROFILES: SupplyChainProfile[] = [
+  {
+    key: "woolworths",
+    canonicalName: "Woolworths Group",
+    aliases: ["woolworths", "woolworths group", "wow.ax", "woolies", "primary connect", "big w"],
+    aceQueryName: "Woolworths Group",
+    registryQuery: "Woolworths Group",
+    linkedPorts: ["AUMEL", "AUSYD", "AUBNE"],
+    regions: ["NSW", "VIC", "QLD", "WA", "SA", "National AU"],
+    order1Services: [
+      "Supermarket replenishment, ordering & Primary Connect distribution centres",
+      "Cold-chain fresh produce & meat logistics",
+      "Online grocery fulfilment & retail POS",
+    ],
+    industryLinks: [
+      {
+        industry: "Agriculture, Poultry & Fresh Produce Suppliers",
+        regions: ["VIC", "NSW", "QLD", "SA"],
+        mechanism: "Perishable food suppliers (e.g. poultry, horticulture, dairy) face immediate cold-storage bottlenecks and spoilt stock if DC receiving slots halt.",
+        reference_source: "ABS Australian National Accounts Input-Output Tables (Food Product Manufacturing -> Retail Trade) & public supplier annual reports",
+      },
+      {
+        industry: "Hospitality & Liquor Distribution (Endeavour Group)",
+        regions: ["National AU"],
+        mechanism: "Shared technology and supply-chain services disclosed in Endeavour Group FY2026 Appendix 4E create operational coupling.",
+        reference_source: "Endeavour Group Appendix 4E (public ASX filing, via Osuwon Footing)",
+      },
+      {
+        industry: "Refrigerated Road Freight & Automated Warehousing",
+        regions: ["NSW", "VIC", "QLD"],
+        mechanism: "Linehaul carriers and automated fulfilment operators experience trailer queuing, missed dock slots, and backhaul capacity loss.",
+        reference_source: "BITRE Australian Freight & Supply Chain Strategy indicators",
+      },
+      {
+        industry: "Consumer Retail & Household Spending",
+        regions: ["National AU"],
+        mechanism: "Store-level stockouts in fresh and staple lines shift short-term demand toward competing supermarket chains and local grocers (unquantified without store telemetry).",
+        reference_source: "ACCC Supermarkets Inquiry public reports",
+      },
+    ],
+    horizons: {
+      "24h": {
+        risk: "moderate",
+        impact: "DC slot delays and manual ordering fallbacks; perishable intake slowed at metropolitan depots while store shelves absorb day-1 buffer stock.",
+        assumptions: ["Stores carry 24–48h fresh buffer and 3–7d ambient stock.", "Primary Connect EDI/WMS systems are degraded rather than physically destroyed."],
+      },
+      "7d": {
+        risk: "high",
+        impact: "Fresh produce, poultry, and dairy cold-chain backlogs force supplier rerouting or discounting; regional store gaps emerge across east-coast corridors and Tasmania.",
+        assumptions: ["Sustained WMS/ordering outage across multiple DCs without full failover.", "Alternative grocery channels cannot immediately absorb 100% of displaced perishable volume."],
+      },
+      "30d": {
+        risk: "critical",
+        impact: "Material working-capital stress for single-buyer agricultural suppliers, contract SLA breaches with transport/automation vendors, and measurable quarterly retail margin compression.",
+        assumptions: ["No full system restoration within 14 days.", "Force-majeure / cyber-exclusion clauses in vendor contracts remain contested."],
+      },
+    },
+  },
+  {
+    key: "dpworld-ports",
+    canonicalName: "DP World Australia / Australian Container Ports",
+    aliases: ["dp world", "dp world australia", "port of melbourne", "aumel", "port botany", "ausyd", "port of brisbane", "aubne", "fremantle", "aufre"],
+    aceQueryName: "DP World Australia",
+    registryQuery: "DP World",
+    linkedPorts: ["AUMEL", "AUSYD", "AUBNE", "AUFRE"],
+    regions: ["VIC", "NSW", "QLD", "WA"],
+    order1Services: [
+      "Container stevedoring, vessel discharge & loading across 4 capital-city terminals (Melbourne, Sydney/Botany, Brisbane, Fremantle)",
+      "Landside truck gate-in/gate-out & container release EDI",
+      "Intermodal rail shuttle transfer to metropolitan freight hubs",
+    ],
+    industryLinks: [
+      {
+        industry: "Retail, FMCG & Imported Consumer Goods",
+        regions: ["VIC", "NSW", "QLD", "WA"],
+        mechanism: "Container terminals handle the vast majority of Australia's non-bulk retail imports; terminal gate halts freeze stock-in-transit and trigger demurrage/detention accumulation.",
+        reference_source: "BITRE Waterline Container Stevedoring Monitoring Reports",
+      },
+      {
+        industry: "Cold-Chain Pharmaceuticals, Fresh Food & Agricultural Exports",
+        regions: ["VIC", "NSW", "QLD", "WA"],
+        mechanism: "Reefer containers carrying medicines, meat, dairy, and horticulture require continuous terminal power and timed customs release.",
+        reference_source: "BITRE Australian Sea Freight & Home Affairs SOCI Act 2018 (Critical Port Sector)",
+      },
+      {
+        industry: "Construction Materials, Machinery & Automotive Parts",
+        regions: ["VIC", "NSW", "QLD", "WA"],
+        mechanism: "Just-in-time hardware, timber, and parts importers face project-site delays when terminal backlogs extend vessel turnarounds.",
+        reference_source: "ABS Input-Output Tables (Water Transport -> Construction & Wholesale Trade)",
+      },
+      {
+        industry: "Road Transport, Customs Brokers & Intermodal Rail",
+        regions: ["VIC", "NSW", "QLD", "WA"],
+        mechanism: "Cancelled Vehicle Booking System (VBS) slots leave prime movers idle and create multi-week yard congestion even after IT restoration.",
+        reference_source: "ACCC Container Stevedoring Monitoring Report",
+      },
+    ],
+    horizons: {
+      "24h": {
+        risk: "high",
+        impact: "Immediate halt of landside truck gates and VBS slots; vessels hold at anchorage or berth without container release; urgent medical/reefer cargo requires manual priority triage.",
+        assumptions: ["IT isolation disconnects internet-facing EDI/gate systems (as in DP World Nov 2023).", "Competing stevedores (Patrick, VICT, Hutchison) remain operational but cannot immediately re-berth already-discharged boxes."],
+      },
+      "7d": {
+        risk: "critical",
+        impact: "Tens of thousands of containers accumulate on quayside; importers incur detention/storage disputes, regional retail replenishment slips, and vessel schedules skip secondary ports.",
+        assumptions: ["Multi-day terminal outage across 2+ capital-city gateways.", "Yard density exceeds 85% working capacity, slowing recovery throughput."],
+      },
+      "30d": {
+        risk: "critical",
+        impact: "Extended vessel-rotation disruption across Asia-Oceania shipping lines, acute manufacturing/construction input shortages, and formal regulatory/insurance claims across importers.",
+        assumptions: ["Sustained stevedore incapacity or prolonged manual-only clearance.", "No emergency diversion of entire shipping alliances within 14 days."],
+      },
+    },
+    precedent: {
+      event: "DP World Australia Cyber Incident (November 2023)",
+      date: "2023-11-10",
+      confirmed_facts: "Publicly confirmed cyber incident forced DP World Australia to disconnect internet connectivity across Melbourne, Sydney (Port Botany), Brisbane, and Fremantle (~40% of AU container trade), halting landside container movements for ~3 days and creating a backlog of ~30,000 containers that took roughly 2 weeks to clear.",
+      source_url: "https://www.homeaffairs.gov.au/about-us/our-portfolios/cyber-security",
+    },
+  },
+  {
+    key: "auspost",
+    canonicalName: "Australia Post",
+    aliases: ["australia post", "auspost", "startrack", "auspost.com.au"],
+    aceQueryName: "Australia Post",
+    registryQuery: "Australian Postal Corporation",
+    linkedPorts: ["AUMEL", "AUSYD", "AUBNE", "AUFRE"],
+    regions: ["National AU", "Regional & Remote AU"],
+    order1Services: [
+      "Domestic parcel delivery & StarTrack express road/air freight",
+      "E-commerce last-mile fulfilment & Post Office retail/Bank@Post counter services",
+      "Government correspondence, identity & passport logistics",
+    ],
+    industryLinks: [
+      {
+        industry: "E-Commerce Retailers & SME Merchants",
+        regions: ["National AU"],
+        mechanism: "Disrupted parcel induction, tracking, or manifest APIs stall order fulfilment and increase customer refund/chargeback rates.",
+        reference_source: "Australia Post Annual Report & ACCC Postal Services Monitoring",
+      },
+      {
+        industry: "Regional Banking & Government Identity Services (Bank@Post)",
+        regions: ["Regional & Remote AU"],
+        mechanism: "Regional towns with closed bank branches depend on Post Office outlets for cash deposits, bill payments, and passport processing.",
+        reference_source: "Australian Parliament Regional Banking Inquiry public reports",
+      },
+      {
+        industry: "Healthcare & Mail-Order Pharmacy Distribution",
+        regions: ["Regional & Remote AU", "VIC", "NSW", "QLD", "WA"],
+        mechanism: "Express StarTrack corridors move clinical supplies and time-sensitive medicines to regional clinics and pharmacies.",
+        reference_source: "Home Affairs SOCI Act critical transport & logistics context",
+      },
+    ],
+    horizons: {
+      "24h": {
+        risk: "moderate",
+        impact: "Delayed parcel scanning/label generation and express cut-off misses across Sydney/Melbourne sorting hubs.",
+        assumptions: ["Sorting IT/manifest outage rather than physical fleet immobilisation."],
+      },
+      "7d": {
+        risk: "high",
+        impact: "Multi-million parcel backlog across SME e-commerce; merchants shift overflow to private couriers at higher unit cost; regional deliveries slip by 3–7 business days.",
+        assumptions: ["Competing couriers hit capacity ceilings quickly in regional postcodes."],
+      },
+      "30d": {
+        risk: "critical",
+        impact: "Severe cash-flow impact on online-only SMEs, delayed statutory/government mail, and material SLA penalties on StarTrack B2B logistics contracts.",
+        assumptions: ["Prolonged sorting or customs-clearance outage exceeding 2 weeks."],
+      },
+    },
+  },
+  {
+    key: "bunnings",
+    canonicalName: "Bunnings Group",
+    aliases: ["bunnings", "bunnings group", "wesfarmers", "bunnings.com.au", "wes.ax"],
+    aceQueryName: "Bunnings",
+    registryQuery: "Wesfarmers",
+    linkedPorts: ["AUMEL", "AUSYD", "AUFRE"],
+    regions: ["VIC", "NSW", "QLD", "WA", "SA", "National AU"],
+    order1Services: [
+      "Trade & retail hardware store POS, PowerPass commercial accounts, and warehouse replenishment",
+      "Imported building-materials & timber supply chain",
+    ],
+    industryLinks: [
+      {
+        industry: "Residential & Commercial Construction Contractors",
+        regions: ["National AU"],
+        mechanism: "Trade account (PowerPass) and job-site delivery disruptions stall small builders and sub-contractors operating on tight completion schedules.",
+        reference_source: "Wesfarmers Annual Report (Bunnings Trade segment) & ABS Construction Work Done",
+      },
+      {
+        industry: "Hardware, Timber & Building-Product Importers",
+        regions: ["VIC", "NSW", "WA"],
+        mechanism: "Import-heavy building lines rely on Melbourne, Port Botany, and Fremantle container flows and EDI replenishment.",
+        reference_source: "BITRE Container Trade & Wesfarmers public disclosures",
+      },
+    ],
+    horizons: {
+      "24h": {
+        risk: "low",
+        impact: "Online click-and-collect or PowerPass invoicing delays; walk-in store inventory buffers immediate trade demand.",
+        assumptions: ["Physical stores remain open with offline POS fallback."],
+      },
+      "7d": {
+        risk: "moderate",
+        impact: "High-turnover timber, fasteners, and plumbing SKU stockouts; commercial builders shift urgent orders to independent trade merchants.",
+        assumptions: ["Replenishment EDI or warehouse dispatch remains degraded."],
+      },
+      "30d": {
+        risk: "high",
+        impact: "Cascading residential build delays, importer invoice disputes, and working-capital drag on domestic hardware wholesalers.",
+        assumptions: ["Multi-week disruption affecting both IT replenishment and port container clearance."],
+      },
+    },
+  },
+  {
+    key: "nab",
+    canonicalName: "National Australia Bank",
+    aliases: ["nab", "national australia bank", "nab.com.au", "nab.ax"],
+    aceQueryName: "National Australia Bank",
+    registryQuery: "National Australia Bank",
+    linkedPorts: ["AUMEL", "AUSYD"],
+    regions: ["VIC", "NSW", "National AU"],
+    order1Services: [
+      "Business banking, NPP/BECS supplier payment rails & trade finance letters of credit",
+      "Merchant acquiring (HICAPS / POS terminals) across retail & healthcare",
+    ],
+    industryLinks: [
+      {
+        industry: "SME Supply-Chain Settlement & Trade Finance",
+        regions: ["National AU"],
+        mechanism: "Delayed corporate payment batches, payroll runs, and trade-finance credit releases halt downstream goods release when suppliers require cleared funds before dispatch.",
+        reference_source: "APRA CPS 230 Operational Risk Management & RBA Payments System Board reports",
+      },
+      {
+        industry: "Agribusiness & Regional Export Financing",
+        regions: ["VIC", "NSW", "QLD", "WA"],
+        mechanism: "NAB is Australia's largest agribusiness lender; settlement and FX hedging outages directly delay agricultural export documentation and farm input purchases.",
+        reference_source: "NAB Annual Report (Business & Private Banking / Agribusiness)",
+      },
+    ],
+    horizons: {
+      "24h": {
+        risk: "high",
+        impact: "Merchant POS / HICAPS interruptions and missed same-day B2B supplier settlement cut-offs; immediate APRA CPS 234 notification clock starts if cyber-related.",
+        assumptions: ["Core payment gateway or corporate banking portal degraded."],
+      },
+      "7d": {
+        risk: "critical",
+        impact: "Liquidity squeeze on SME suppliers waiting on receivables; delayed port/customs duty payments and letters of credit hold physical shipments.",
+        assumptions: ["Corporate payment rails remain unavailable across a weekly payroll/settlement cycle."],
+      },
+      "30d": {
+        risk: "critical",
+        impact: "Systemic working-capital contagion across agribusiness and SME logistics chains; regulatory intervention by APRA/RBA and large-scale client migration.",
+        assumptions: ["Unresolved core banking outage exceeding regulatory tolerance limits."],
+      },
+    },
+  },
+];
+
+function normalizeDuration(raw?: string): DisruptionDuration {
+  const s = (raw ?? "7d").toLowerCase().trim();
+  if (/^24\s*h|1\s*d|day/.test(s)) return "24h";
+  if (/^30\s*d|month/.test(s)) return "30d";
+  return "7d";
+}
+
+function normalizeMode(raw?: string): CascadeMode {
+  const s = (raw ?? "detonate").toLowerCase().trim();
+  if (s === "live") return "live";
+  if (s === "replay") return "replay";
+  return "detonate";
+}
+
+function matchProfile(input: string): SupplyChainProfile | undefined {
+  const lower = input.toLowerCase();
+  for (const profile of AU_SUPPLY_CHAIN_PROFILES) {
+    if (profile.aliases.some((a) => lower.includes(a))) {
+      return profile;
+    }
+  }
+  return undefined;
+}
+
+export function extractTargetAndDuration(rawInput: string, explicitDuration?: string): { target: string; duration: DisruptionDuration } {
+  const text = rawInput.trim();
+  let duration: DisruptionDuration = normalizeDuration(explicitDuration);
+  if (!explicitDuration) {
+    if (/\b(24[\s-]*h|24[\s-]*hours?|1[\s-]*day)\b/i.test(text)) duration = "24h";
+    else if (/\b(30[\s-]*d|30[\s-]*days?|1[\s-]*month)\b/i.test(text)) duration = "30d";
+    else if (/\b(7[\s-]*d|7[\s-]*days?|1[\s-]*week|week)\b/i.test(text)) duration = "7d";
+  }
+  return { target: text, duration };
+}
+
+function riskToProbability(risk: "low" | "moderate" | "high" | "critical"): number {
+  if (risk === "critical") return 0.86;
+  if (risk === "high") return 0.68;
+  if (risk === "moderate") return 0.42;
+  return 0.18;
+}
+
+export async function propagateSupplyChainDisruption(query: SupplyChainQuery): Promise<SupplyChainPropagationResult> {
+  const checkedAt = new Date().toISOString();
+  const { target, duration } = extractTargetAndDuration(query.target, query.duration);
+  const mode = normalizeMode(query.mode);
+  const asOf = query.as_of?.trim() || null;
+  const depth = Math.min(2, Math.max(1, Number(query.depth ?? 2) || 2));
+
+  const profile = matchProfile(target);
+  const matchedDirectPort = matchPort(target);
+
+  const canonicalLabel = profile?.canonicalName ?? matchedDirectPort?.name ?? target;
+  const aceOrgQuery = profile?.aceQueryName ?? (!matchedDirectPort ? target : null);
+  const registryQuery = profile?.registryQuery ?? (!matchedDirectPort ? target : null);
+
+  // Determine ports to check live via Countersign Maritime (#6596)
+  const portCodesToCheck: string[] = [];
+  if (matchedDirectPort) portCodesToCheck.push(matchedDirectPort.locode);
+  if (profile) {
+    for (const p of profile.linkedPorts) {
+      if (!portCodesToCheck.includes(p)) portCodesToCheck.push(p);
+    }
+  }
+  const uniquePorts = portCodesToCheck.slice(0, 4);
+
+  const partnerIntegrations: PartnerIntegrationStatus[] = [];
+
+  // 1. Live cross-builder calls in parallel:
+  //    - ace (Osuwon Footing #7039) for verified supplier/customer graph
+  //    - Countersign Maritime (#6596) for live port telemetry (skipped in replay mode to stay leak-free)
+  //    - Countersign Registry (#6515) for live GLEIF corporate parent chain
+  //    - Go Hard Sensei (#6893/#7040) when contract_terms are provided
+  const tAce = Date.now();
+  const acePromise = aceOrgQuery
+    ? fetchJson<AceFootingResponse>(
+        `https://osuwon-footing.ace-won.workers.dev/footing?organisation=${encodeURIComponent(aceOrgQuery)}&depth=${depth}`,
+        { timeoutMs: 6_500, cacheTtlMs: 10 * 60_000 },
+      ).then((res) => ({ res, elapsed: Date.now() - tAce }))
+    : Promise.resolve(null);
+
+  const tMaritime = Date.now();
+  const maritimePromise = mode !== "replay" && uniquePorts.length > 0
+    ? Promise.all(uniquePorts.map((p) => checkPortCongestion(p).catch(() => null))).then((arr) => ({
+        ports: arr.filter((x): x is PortCongestionResult => Boolean(x)),
+        elapsed: Date.now() - tMaritime,
+      }))
+    : Promise.resolve({ ports: [] as PortCongestionResult[], elapsed: 0 });
+
+  const tReg = Date.now();
+  const registryPromise = registryQuery
+    ? corporateRegistryLookup(registryQuery, "AU").catch(() => null).then((res) => ({ res, elapsed: Date.now() - tReg }))
+    : Promise.resolve(null);
+
+  const tSensei = Date.now();
+  const senseiPromise = query.contract_terms?.trim()
+    ? fetch("https://34-153-169-35.sslip.io/contract-triggers", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ contract: query.contract_terms.trim() }),
+        signal: AbortSignal.timeout(7_000),
+      })
+        .then(async (r) => ({
+          ok: r.ok,
+          status: r.status,
+          data: r.ok ? ((await r.json()) as SenseiContractResponse) : undefined,
+          elapsed: Date.now() - tSensei,
+        }))
+        .catch((err) => ({
+          ok: false,
+          status: 0,
+          data: undefined,
+          error: err instanceof Error ? err.message : String(err),
+          elapsed: Date.now() - tSensei,
+        }))
+    : Promise.resolve(null);
+
+  // Also run baseline shipment delay model when input looks like a free-text shipment/route
+  const baseDelayPromise = !profile
+    ? assessShipmentDelayRisk(target).catch(() => null)
+    : Promise.resolve(null);
+
+  const [aceOut, maritimeOut, regOut, senseiOut, baseDelay] = await Promise.all([
+    acePromise,
+    maritimePromise,
+    registryPromise,
+    senseiPromise,
+    baseDelayPromise,
+  ]);
+
+  const sources = new Set<string>();
+  const factors: string[] = [];
+  const nodes: MapNode[] = [];
+  const links: MapLink[] = [];
+  const nodeIds = new Set<string>();
+
+  const addNode = (node: MapNode) => {
+    if (nodeIds.has(node.id)) return;
+    nodeIds.add(node.id);
+    nodes.push(node);
+  };
+
+  const rootId = matchedDirectPort ? `port:${matchedDirectPort.locode}` : `org:${canonicalLabel.toLowerCase()}`;
+  addNode({
+    id: rootId,
+    type: matchedDirectPort ? "port" : "organisation",
+    name: canonicalLabel,
+    evidence_class: "confirmed_public_link",
+    source: "Query target",
+  });
+
+  // Process ace (Osuwon Footing) live supplier/customer graph
+  const order2Orgs: SupplyChainPropagationResult["propagation_orders"]["order_2_dependent_organisations"] = [];
+  if (aceOut && aceOut.res.ok && aceOut.res.data?.result) {
+    const aceData = aceOut.res.data;
+    const aceResult = aceData.result!;
+    const aceSources = aceData.sources ?? [];
+    const sourceLookup = aceSources.filter((s) => s.url && !s.url.includes("links.json"));
+    let contributed = 0;
+
+    // Extract map links from ace (cleanest unified representation)
+    const mapNodes = new Map<string, string>();
+    for (const n of aceResult.map?.nodes ?? []) {
+      if (n.id && n.name) mapNodes.set(n.id, n.name);
+    }
+
+    for (const l of aceResult.map?.links ?? []) {
+      const fromName = (l.from && mapNodes.get(l.from)) || l.from || "";
+      const toName = (l.to && mapNodes.get(l.to)) || l.to || "";
+      const isRelies = (l.group ?? "").toLowerCase().includes("relies");
+      const otherName = isRelies ? toName : fromName;
+      if (!otherName || otherName.toLowerCase() === canonicalLabel.toLowerCase()) continue;
+
+      // Match a dated source if available & enforce Replay as_of cutoff!
+      const matchingSrc = sourceLookup.find((s) =>
+        otherName
+          .toLowerCase()
+          .split(/\s+/)
+          .some((tok) => tok.length >= 4 && (s.url?.toLowerCase().includes(tok) || s.name?.toLowerCase().includes(tok))),
+      ) ?? sourceLookup[0];
+
+      if (mode === "replay" && asOf && matchingSrc?.date && matchingSrc.date > asOf.slice(0, 10)) {
+        continue;
+      }
+
+      const otherId = `org:${otherName.toLowerCase()}`;
+      addNode({
+        id: otherId,
+        type: isRelies ? "customer" : "supplier",
+        name: otherName,
+        evidence_class: "confirmed_public_link",
+        source: "ace / osuwon-footing (#7039)",
+      });
+      links.push({
+        from: isRelies ? rootId : otherId,
+        to: isRelies ? otherId : rootId,
+        relation: l.relation ?? (isRelies ? "relies on target" : "supplies target"),
+        order: 2,
+        evidence_class: "confirmed_public_link",
+        source: "ace / osuwon-footing (#7039)",
+        source_url: matchingSrc?.url,
+        source_date: matchingSrc?.date,
+      });
+      order2Orgs.push({
+        organisation: otherName,
+        direction: isRelies ? "relies_on_target" : "supplies_target",
+        relation: l.relation ?? (isRelies ? "relies on target" : "supplies target"),
+        evidence_class: "confirmed_public_link",
+        source: "Osuwon Footing by ace (https://osuwon-footing.ace-won.workers.dev)",
+        source_url: matchingSrc?.url,
+        source_date: matchingSrc?.date,
+      });
+      contributed++;
+    }
+
+    if (contributed > 0) {
+      sources.add("Osuwon Footing supplier/customer graph by ace (osuwon-footing.ace-won.workers.dev, MIT)");
+      factors.push(`Confirmed ${contributed} public organisation-to-organisation dependency link(s) via ace/osuwon-footing (${order2Orgs.slice(0, 4).map((o) => o.organisation).join(", ")}).`);
+    }
+    partnerIntegrations.push({
+      builder: "ace",
+      service: "Osuwon Footing (#7039)",
+      endpoint: `https://osuwon-footing.ace-won.workers.dev/footing?organisation=${encodeURIComponent(aceOrgQuery!)}&depth=${depth}`,
+      status: "live_ok",
+      elapsed_ms: aceOut.elapsed,
+      items_contributed: contributed,
+      note: contributed === 0 ? "Target not yet indexed in Osuwon Footing's public link list." : undefined,
+    });
+  } else if (aceOrgQuery) {
+    partnerIntegrations.push({
+      builder: "ace",
+      service: "Osuwon Footing (#7039)",
+      endpoint: "https://osuwon-footing.ace-won.workers.dev/footing",
+      status: "unavailable",
+      elapsed_ms: aceOut?.elapsed,
+      items_contributed: 0,
+      note: aceOut?.res.error ?? "Partner endpoint did not respond within timeout.",
+    });
+  }
+
+  // Process Countersign Registry (#6515) GLEIF parent chain
+  let corporateIdentity: SupplyChainPropagationResult["corporate_identity"] = null;
+  if (regOut?.res?.found) {
+    const r = regOut.res;
+    sources.add("GLEIF Global LEI Index via Countersign Registry (#6515)");
+    corporateIdentity = {
+      legal_name: r.legal_name ?? null,
+      lei: r.lei ?? r.registration_id ?? null,
+      jurisdiction: r.jurisdiction ?? null,
+      parent_entity: r.parent_entity ? { legal_name: r.parent_entity.legal_name, lei: r.parent_entity.lei } : null,
+      ultimate_parent_entity: r.ultimate_parent_entity ? { legal_name: r.ultimate_parent_entity.legal_name, lei: r.ultimate_parent_entity.lei } : null,
+      source: "Countersign Registry (#6515) / GLEIF Global LEI Index",
+    };
+    if (r.ultimate_parent_entity && r.ultimate_parent_entity.legal_name.toLowerCase() !== canonicalLabel.toLowerCase()) {
+      const parentId = `org:${r.ultimate_parent_entity.legal_name.toLowerCase()}`;
+      addNode({
+        id: parentId,
+        type: "organisation",
+        name: r.ultimate_parent_entity.legal_name,
+        evidence_class: "confirmed_public_link",
+        source: "GLEIF via Countersign Registry (#6515)",
+        metadata: { lei: r.ultimate_parent_entity.lei },
+      });
+      links.push({
+        from: parentId,
+        to: rootId,
+        relation: "ultimate corporate parent (GLEIF LEI relationship)",
+        order: 2,
+        evidence_class: "confirmed_public_link",
+        source: "GLEIF via Countersign Registry (#6515)",
+      });
+    }
+    partnerIntegrations.push({
+      builder: "Countersign",
+      service: "Countersign Registry (#6515)",
+      endpoint: "https://countersign.ink/api/miners/countersign-registry/lookup",
+      status: "live_ok",
+      elapsed_ms: regOut.elapsed,
+      items_contributed: 1,
+    });
+  }
+
+  // Process Countersign Maritime (#6596) live AU/global ports
+  const assessedPorts: SupplyChainPropagationResult["ports_assessed"] = [];
+  let maxPortRiskBoost = 0;
+  for (const p of maritimeOut.ports) {
+    for (const s of p.sources) sources.add(s);
+    assessedPorts.push({
+      port: p.port,
+      locode: p.locode,
+      country: p.country,
+      state: p.state,
+      congestion_level: p.congestion_level,
+      wait_hours: p.wait_hours,
+      stevedores: p.stevedores,
+      soci_critical_infrastructure: p.soci_critical_infrastructure,
+      exposed_industries: p.exposed_industries,
+      marine_conditions: p.marine_conditions,
+    });
+
+    const portId = `port:${p.locode}`;
+    addNode({
+      id: portId,
+      type: "port",
+      name: `Port of ${p.port} (${p.locode})`,
+      evidence_class: "live_telemetry",
+      source: "Countersign Maritime (#6596) / Open-Meteo Marine",
+      metadata: {
+        state: p.state,
+        congestion_level: p.congestion_level,
+        wait_hours: p.wait_hours,
+        stevedores: p.stevedores,
+        soci_critical_infrastructure: p.soci_critical_infrastructure,
+      },
+    });
+    if (portId !== rootId) {
+      links.push({
+        from: portId,
+        to: rootId,
+        relation: `maritime gateway (${p.congestion_level} live congestion, est. ${p.wait_hours}h wait)`,
+        order: 1,
+        evidence_class: "live_telemetry",
+        source: "Countersign Maritime (#6596)",
+      });
+    }
+
+    if (p.congestion_level === "severe") maxPortRiskBoost = Math.max(maxPortRiskBoost, 0.22);
+    else if (p.congestion_level === "high") maxPortRiskBoost = Math.max(maxPortRiskBoost, 0.14);
+    else if (p.congestion_level === "moderate") maxPortRiskBoost = Math.max(maxPortRiskBoost, 0.06);
+  }
+
+  if (assessedPorts.length > 0) {
+    const elevated = assessedPorts.filter((p) => p.congestion_level === "high" || p.congestion_level === "severe");
+    if (elevated.length > 0) {
+      factors.push(
+        `Live marine/wind disruption currently elevated at ${elevated.map((p) => `${p.port} (${p.locode}: ${p.congestion_level.toUpperCase()}, est. ${p.wait_hours}h wait, gusts ${p.marine_conditions?.wind_gusts_kmh ?? "n/a"} km/h)`).join("; ")}.`,
+      );
+    } else {
+      factors.push(
+        `Live marine/wind telemetry checked across ${assessedPorts.length} linked gateway port(s) (${assessedPorts.map((p) => `${p.locode}:${p.congestion_level}`).join(", ")}).`,
+      );
+    }
+    partnerIntegrations.push({
+      builder: "Countersign",
+      service: "Countersign Maritime (#6596)",
+      endpoint: "https://countersign.ink/api/miners/countersign-maritime/port",
+      status: "live_ok",
+      elapsed_ms: maritimeOut.elapsed,
+      items_contributed: assessedPorts.length,
+    });
+  } else if (mode === "replay") {
+    partnerIntegrations.push({
+      builder: "Countersign",
+      service: "Countersign Maritime (#6596)",
+      endpoint: "https://countersign.ink/api/miners/countersign-maritime/port",
+      status: "skipped",
+      items_contributed: 0,
+      note: "Current live port weather excluded in Replay mode to prevent post-as_of data leakage.",
+    });
+  }
+
+  // Process Go Hard Sensei (#6893/#7040) contractual triggers if contract_terms provided
+  let contractualExposure: SupplyChainPropagationResult["contractual_exposure"] = null;
+  if (senseiOut) {
+    if (senseiOut.ok && senseiOut.data) {
+      sources.add("Contract Trigger Calculator by Go Hard Sensei (#6893/#7040, 34-153-169-35.sslip.io)");
+      contractualExposure = {
+        provider: "Go Hard Sensei (#6893 / #7040 sensei-contract-triggers)",
+        verdict: senseiOut.data.verdict,
+        summary: senseiOut.data.summary ?? senseiOut.data.answer,
+        obligations: senseiOut.data.obligations,
+        missing: senseiOut.data.missing,
+      };
+      factors.push(`Contractual liability/trigger check via Go Hard Sensei (#6893): ${senseiOut.data.summary ?? senseiOut.data.verdict ?? "completed"}.`);
+      partnerIntegrations.push({
+        builder: "Go Hard Sensei",
+        service: "Contract Trigger Calculator (#6893 / #7040)",
+        endpoint: "https://34-153-169-35.sslip.io/contract-triggers",
+        status: "live_ok",
+        elapsed_ms: senseiOut.elapsed,
+        items_contributed: 1,
+      });
+    } else {
+      contractualExposure = {
+        provider: "Go Hard Sensei (#6893 / #7040 sensei-contract-triggers)",
+        error: `Partner endpoint unavailable (HTTP ${senseiOut.status})`,
+      };
+      partnerIntegrations.push({
+        builder: "Go Hard Sensei",
+        service: "Contract Trigger Calculator (#6893 / #7040)",
+        endpoint: "https://34-153-169-35.sslip.io/contract-triggers",
+        status: "unavailable",
+        elapsed_ms: senseiOut.elapsed,
+        items_contributed: 0,
+      });
+    }
+  } else {
+    partnerIntegrations.push({
+      builder: "Go Hard Sensei",
+      service: "Contract Trigger Calculator (#6893 / #7040)",
+      endpoint: "https://34-153-169-35.sslip.io/contract-triggers",
+      status: "skipped",
+      items_contributed: 0,
+      note: "Pass contract_terms to compute live contractual credits, caps, and termination triggers.",
+    });
+  }
+
+  // Order 3: Cross-industry propagation nodes & links
+  const order3Industries: SupplyChainPropagationResult["propagation_orders"]["order_3_industries_and_regions"] = [];
+  if (profile) {
+    for (const ind of profile.industryLinks) {
+      sources.add(ind.reference_source);
+      order3Industries.push({
+        industry: ind.industry,
+        regions: ind.regions,
+        mechanism: ind.mechanism,
+        evidence_class: "scenario_projection",
+        reference_source: ind.reference_source,
+      });
+      const indId = `industry:${ind.industry.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+      addNode({
+        id: indId,
+        type: "industry",
+        name: ind.industry,
+        evidence_class: "scenario_projection",
+        source: ind.reference_source,
+        metadata: { regions: ind.regions },
+      });
+      links.push({
+        from: rootId,
+        to: indId,
+        relation: ind.mechanism,
+        order: 3,
+        evidence_class: "scenario_projection",
+        source: ind.reference_source,
+      });
+    }
+  } else if (matchedDirectPort?.exposed_industries?.length) {
+    for (const indName of matchedDirectPort.exposed_industries) {
+      order3Industries.push({
+        industry: indName,
+        regions: matchedDirectPort.state ? [matchedDirectPort.state] : [matchedDirectPort.country],
+        mechanism: `Primary cargo/sector throughput linked to Port of ${matchedDirectPort.name} (${matchedDirectPort.locode}).`,
+        evidence_class: "scenario_projection",
+        reference_source: "BITRE Australian Sea Freight / Port Authority cargo profile",
+      });
+    }
+  }
+
+  // Build 24h / 7d / 30d horizon projections
+  const buildFallbackHorizon = (dur: DisruptionDuration): HorizonProjection => {
+    const baseProb = baseDelay?.delay_probability ?? 0.35;
+    const risk: HorizonProjection["estimated_delay_risk"] =
+      dur === "30d" ? "critical" : dur === "7d" ? (baseProb >= 0.45 ? "high" : "moderate") : baseProb >= 0.65 ? "high" : "moderate";
+    return {
+      duration: dur,
+      evidence_class: "scenario_projection",
+      estimated_delay_risk: risk,
+      operational_impact:
+        dur === "24h"
+          ? `Short-term operational friction for ${canonicalLabel}; existing inventory and buffer schedules absorb initial variance unless cold-chain or just-in-time constraints apply.`
+          : dur === "7d"
+            ? `Sustained 7-day disruption at ${canonicalLabel} depletes standard downstream safety buffers, triggering order backlogs and carrier rerouting.`
+            : `Extended 30-day disruption at ${canonicalLabel} creates cross-industry input shortages, working-capital strain for dependent suppliers, and potential contractual termination events.`,
+      affected_industries: order3Industries.map((i) => i.industry),
+      assumptions: ["Generic supply-chain buffer model applied because no curated sector profile matched.", "Exact private inventory levels are unknown."],
+      invalidation_conditions: ["Rapid service restoration before buffer depletion.", "Pre-contracted alternate supplier or port diversion."],
+    };
+  };
+
+  const horizons: Record<DisruptionDuration, HorizonProjection> = {
+    "24h": profile
+      ? {
+          duration: "24h",
+          evidence_class: "scenario_projection",
+          estimated_delay_risk: profile.horizons["24h"].risk,
+          operational_impact: profile.horizons["24h"].impact,
+          affected_industries: profile.industryLinks.map((i) => i.industry),
+          assumptions: profile.horizons["24h"].assumptions,
+          invalidation_conditions: ["Confirmed full service restoration within 12–24 hours.", "Confirmed isolation to non-operational corporate IT only."],
+        }
+      : buildFallbackHorizon("24h"),
+    "7d": profile
+      ? {
+          duration: "7d",
+          evidence_class: "scenario_projection",
+          estimated_delay_risk: profile.horizons["7d"].risk,
+          operational_impact: profile.horizons["7d"].impact,
+          affected_industries: profile.industryLinks.map((i) => i.industry),
+          assumptions: profile.horizons["7d"].assumptions,
+          invalidation_conditions: ["Failover to backup DC/stevedore restores >75% throughput within 72h."],
+        }
+      : buildFallbackHorizon("7d"),
+    "30d": profile
+      ? {
+          duration: "30d",
+          evidence_class: "scenario_projection",
+          estimated_delay_risk: profile.horizons["30d"].risk,
+          operational_impact: profile.horizons["30d"].impact,
+          affected_industries: profile.industryLinks.map((i) => i.industry),
+          assumptions: profile.horizons["30d"].assumptions,
+          invalidation_conditions: ["Full operational recovery before day 14.", "Emergency government/industry logistics rerouting."],
+        }
+      : buildFallbackHorizon("30d"),
+  };
+
+  const activeHorizon = horizons[duration];
+  let delayProbability = profile
+    ? Math.min(0.95, Number((riskToProbability(activeHorizon.estimated_delay_risk) + maxPortRiskBoost).toFixed(2)))
+    : baseDelay
+      ? baseDelay.delay_probability
+      : Math.min(0.95, Number((riskToProbability(activeHorizon.estimated_delay_risk) + maxPortRiskBoost).toFixed(2)));
+
+  if (baseDelay?.factors?.length) {
+    for (const f of baseDelay.factors) factors.push(f);
+  }
+  factors.push(`Scenario horizon (${duration}, ${mode.toUpperCase()}): ${activeHorizon.operational_impact}`);
+
+  const riskLevel: SupplyChainPropagationResult["risk_level"] =
+    delayProbability >= 0.75 ? "critical" : delayProbability >= 0.5 ? "high" : delayProbability >= 0.28 ? "moderate" : "low";
+
+  const unknowns: string[] = [
+    "Private warehouse safety-stock days and internal failover capacity are not public and are not guessed.",
+    "Exact per-supplier revenue concentration and dollar loss figures require private financial disclosures or ASX market updates.",
+  ];
+  if (!query.contract_terms) {
+    unknowns.push("Contractual SLA credit caps, force-majeure/cyber exclusions, and termination thresholds are unknown until contract_terms are provided (routed to Go Hard Sensei #6893/#7040).");
+  }
+  if (order2Orgs.length === 0) {
+    unknowns.push(`No named bilateral supplier/customer disclosures were returned by Osuwon Footing for "${canonicalLabel}".`);
+  }
+
+  const modeLabel = mode === "detonate" ? `SIMULATED (${duration} Detonate scenario)` : mode === "replay" ? `HISTORICAL REPLAY (as_of ${asOf ?? "unspecified"})` : `LIVE assessment (${duration} window)`;
+  const summary = `[${modeLabel}] Supply-chain & logistics propagation for ${canonicalLabel}: ${riskLevel.toUpperCase()} delay/cascade risk (probability ${Math.round(delayProbability * 100)}%). Confirmed org dependencies: ${order2Orgs.length} (via ace/osuwon-footing); live gateway ports assessed: ${assessedPorts.length} (via Countersign Maritime #6596); exposed downstream industries: ${order3Industries.length}. ${activeHorizon.operational_impact}`;
+
+  return {
+    target: canonicalLabel,
+    mode,
+    simulated: mode === "detonate",
+    duration,
+    as_of: asOf,
+    risk_level: riskLevel,
+    delay_probability: delayProbability,
+    factors,
+    summary,
+    answer: summary,
+    confidence: profile || order2Orgs.length > 0 || assessedPorts.length > 0 ? 0.88 : 0.72,
+    shared_infra_is_causal: false,
+    corporate_identity: corporateIdentity,
+    ports_assessed: assessedPorts,
+    propagation_orders: {
+      order_1_direct: profile?.order1Services ?? (matchedDirectPort ? [`Port terminal operations at ${matchedDirectPort.name} (${matchedDirectPort.locode})`] : [`Direct operational services of ${canonicalLabel}`]),
+      order_2_dependent_organisations: order2Orgs,
+      order_3_industries_and_regions: order3Industries,
+    },
+    horizons,
+    historical_precedent: profile?.precedent
+      ? {
+          ...profile.precedent,
+          note: "Confirmed historical precedent provided strictly for reference — not an assertion of an active incident.",
+        }
+      : null,
+    contractual_exposure: contractualExposure,
+    map: { nodes, links },
+    partner_integrations: partnerIntegrations,
+    unknowns,
+    sources: [...sources, "Countersign Supply-Chain & Logistics Propagation Engine"],
+    checked_at: checkedAt,
+  };
+}

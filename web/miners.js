@@ -488,6 +488,80 @@ const MINERS = [
       },
     ],
   },
+  {
+    slug: "countersign-supply-chain",
+    name: "Countersign Supply-Chain & Logistics Propagation Engine",
+    shortTitle: "Cross-builder Cascade engine: ace/osuwon-footing + AU Ports (#6596) + GLEIF (#6515) + Sensei (#6893)",
+    description: "Models how supply-chain, stevedore, port, and enterprise operational disruptions propagate across dependent organisations and industries over 24h, 7d, and 30d horizons. Combines live supplier/customer links from Osuwon Footing (ace, #7039), live Australian & global port telemetry (#6596), GLEIF parent ownership (#6515), and optional live contract-trigger analysis (Go Hard Sensei #6893/#7040) with Replay as_of leak protection.",
+    intents: ["SHIPMENT_DELAY_RISK_GENERAL"],
+    endpoints: [
+      {
+        id: "supply-chain-propagate",
+        method: "POST",
+        path: "/api/miners/countersign-supply-chain/propagate",
+        intent: "SHIPMENT_DELAY_RISK_GENERAL",
+        fields: [
+          { name: "shipment", label: "Organisation, port, or shipment disruption target", type: "text", required: true, placeholder: "Woolworths Group" },
+          { name: "duration", label: "Disruption horizon (24h, 7d, 30d)", type: "text", required: false, placeholder: "7d" },
+          { name: "mode", label: "Cascade mode (detonate, live, replay)", type: "text", required: false, placeholder: "detonate" },
+          { name: "as_of", label: "Optional as_of ISO date cutoff (Replay)", type: "text", required: false, placeholder: "" },
+          { name: "contract_terms", label: "Optional SLA/contract text (routed to Go Hard Sensei #6893)", type: "textarea", required: false, placeholder: "" },
+        ],
+        presets: [
+          {
+            label: "Woolworths Group (7d · ace + AU ports)",
+            values: {
+              shipment: "Woolworths Group",
+              duration: "7d",
+              mode: "detonate",
+              as_of: "",
+              contract_terms: "",
+            },
+          },
+          {
+            label: "DP World / AU Ports (7d + precedent)",
+            values: {
+              shipment: "DP World Australia Port of Melbourne stevedore outage",
+              duration: "7d",
+              mode: "detonate",
+              as_of: "",
+              contract_terms: "",
+            },
+          },
+          {
+            label: "Australia Post (7d Detonate)",
+            values: {
+              shipment: "Australia Post",
+              duration: "7d",
+              mode: "detonate",
+              as_of: "",
+              contract_terms: "",
+            },
+          },
+          {
+            label: "Woolworths + SLA (ace + Sensei #6893)",
+            values: {
+              shipment: "Woolworths Group",
+              duration: "7d",
+              mode: "detonate",
+              as_of: "",
+              contract_terms: "Monthly fee is $100,000. SLA requires 99.5% uptime with 5% service credit per 24 hours of outage, capped at 25% of monthly fee. Service was down for 168 hours from 2026-12-01 to 2026-12-08.",
+            },
+          },
+          {
+            label: "Woolworths Replay (as_of 2025-06-01)",
+            values: {
+              shipment: "Woolworths Group",
+              duration: "7d",
+              mode: "replay",
+              as_of: "2025-06-01",
+              contract_terms: "",
+            },
+          },
+        ],
+      },
+    ],
+  },
 ];
 
 const state = {
@@ -764,6 +838,17 @@ function summarizeResponse(ep, data) {
   if (ep.id === "b2b-enrich") {
     const v = data.detected_saas_vendors?.length ?? 0;
     return { cls: data.domain || data.headquarters !== "Unverified" ? "ok" : "warn", pill: `${data.domain || data.company} · ${v} INFRA`, text: data.answer ?? "Enrichment completed." };
+  }
+  if (ep.id === "supply-chain-propagate") {
+    const lvl = String(data.risk_level ?? "moderate");
+    const cls = lvl === "critical" || lvl === "high" ? "err" : lvl === "moderate" ? "warn" : "ok";
+    const orgLinks = data.propagation_orders?.order_2_dependent_organisations?.length ?? 0;
+    const ports = data.ports_assessed?.length ?? 0;
+    return {
+      cls,
+      pill: `${lvl.toUpperCase()} · ${Math.round((data.delay_probability ?? 0) * 100)}% · ${orgLinks} ORGS · ${ports} PORTS`,
+      text: data.summary ?? "Supply-chain propagation completed.",
+    };
   }
   return { cls: "ok", pill: "OK", text: "Completed." };
 }

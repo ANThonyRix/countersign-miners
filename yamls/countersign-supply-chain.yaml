@@ -1,0 +1,99 @@
+version: "1"
+kind: miner
+slug: countersign-supply-chain
+protocol: generic
+name: Countersign Supply-Chain & Logistics Propagation Engine
+description: >
+  Cross-organisation and cross-industry supply-chain disruption propagation
+  miner for Telegraph Cascade. Combines live supplier/customer dependency graphs
+  from Osuwon Footing (ace, #7039), live Australian and global port marine
+  telemetry from Countersign Maritime (#6596), GLEIF corporate parent chains
+  from Countersign Registry (#6515), and optional live contractual trigger
+  analysis from Go Hard Sensei (#6893/#7040) into a structured propagation graph
+  with 24h/7d/30d horizons, Replay as_of safety, and explicit evidence classes.
+base_url: https://countersign.ink
+
+docs:
+  website: https://countersign.ink/miners.html
+  documentation: https://github.com/ANThonyRix/countersign-miners#countersign-supply-chain
+  repository: https://github.com/ANThonyRix/countersign-miners
+
+auth:
+  type: none
+
+rate_limit_per_sec: 4
+cache_ttl_sec: 120
+circuit_threshold: 5
+circuit_cooldown_seconds: 30
+
+endpoints:
+  - path: /propagate
+    external_path: /api/miners/countersign-supply-chain/propagate
+    method: POST
+    description: >
+      Propagate a supply-chain, port, logistics, or enterprise operational
+      disruption across dependent organisations and downstream industries over
+      24h, 7d, and 30d horizons. Returns Telegraph SHIPMENT_DELAY_RISK_GENERAL
+      fields plus a Cascade-compatible map (nodes/links), partner integration
+      receipts, historical precedents, and Replay-safe unknowns.
+    intents:
+      - SHIPMENT_DELAY_RISK_GENERAL
+    params:
+      body:
+        required:
+          - name: shipment
+            type: string
+            intents: ["*"]
+            description: Target organisation, port, logistics operator, or shipment route description (e.g. Woolworths Group, DP World Australia, Port of Melbourne, Australia Post).
+            example: "Woolworths Group 7d logistics and distribution disruption"
+        optional:
+          - name: organisation
+            type: string
+            intents: ["*"]
+            description: Optional explicit organisation name alias if not passed in shipment.
+            example: "Woolworths Group"
+          - name: duration
+            type: string
+            intents: ["*"]
+            description: Disruption horizon to emphasise ("24h", "7d", or "30d"). Defaults to 7d unless inferred from text.
+            example: "7d"
+          - name: mode
+            type: string
+            intents: ["*"]
+            description: Analysis mode ("detonate", "live", or "replay"). Defaults to detonate.
+            example: "detonate"
+          - name: as_of
+            type: string
+            intents: ["*"]
+            description: Optional ISO-8601 UTC date/timestamp cutoff for leak-free Replay mode.
+            example: "2025-06-01"
+          - name: contract_terms
+            type: string
+            intents: ["*"]
+            description: Optional commercial SLA/contract clause text forwarded live to Go Hard Sensei (#6893/#7040) for contractual credit and termination trigger checks.
+            example: "99.9% uptime SLA, 5% credit per 4h breach capped at 25%, termination after 72h continuous outage."
+
+semantics:
+  signal_mapping:
+    label_field: answer
+    confidence_field: confidence
+    reason_field: answer
+  supported_intents:
+    - SHIPMENT_DELAY_RISK_GENERAL
+
+intent_mapping:
+  SHIPMENT_DELAY_RISK_GENERAL:
+    endpoint: /propagate
+    input:
+      shipment:
+        from: shipment
+        how: "Target organisation, port, logistics hub, or shipment route context for supply-chain disruption propagation."
+    output:
+      risk_level:
+        path: risk_level
+      delay_probability:
+        path: delay_probability
+      factors:
+        path: factors
+      summary:
+        path: summary

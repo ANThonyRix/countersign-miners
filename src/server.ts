@@ -16,6 +16,7 @@ import { checkApiHealth, probeServerUptime } from "./miners/uptime.ts";
 import { assessIpReputation, checkThreatIndicator, prewarmThreatFeeds, scanUrlVerdict } from "./miners/threat.ts";
 import { getNewsHeadlines, searchNews } from "./miners/intel.ts";
 import { enrichB2bEntity } from "./miners/enrich.ts";
+import { propagateSupplyChainDisruption } from "./miners/supply-chain.ts";
 import { validateMinerYaml } from "./scripts/yaml-hash.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -498,6 +499,30 @@ export function createMinerServer(screener = SanctionsScreener.fromFile(SANCTION
         const company = paramStr(url, body, "company", "domain", "name", "query");
         if (!company) return sendJson(res, 400, { error: "Missing required parameter: company" });
         const result = await enrichB2bEntity(company);
+        return sendJson(res, 200, result);
+      }
+
+      // ── Miner 15: countersign-supply-chain ─────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-supply-chain/propagate") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const target = paramStr(url, body, "shipment", "organisation", "organization", "target", "port", "company", "query");
+        if (!target) {
+          return sendJson(res, 400, { error: "Missing required parameter: shipment or organisation (e.g. Woolworths Group, Port of Melbourne, DP World Australia)" });
+        }
+        const durationRaw = paramStr(url, body, "duration", "horizon");
+        const modeRaw = paramStr(url, body, "mode");
+        const asOf = paramStr(url, body, "as_of", "before");
+        const contractTerms = paramStr(url, body, "contract_terms", "contract");
+        const depthRaw = paramStr(url, body, "depth");
+        const result = await propagateSupplyChainDisruption({
+          target,
+          duration: (durationRaw as "24h" | "7d" | "30d") || undefined,
+          mode: (modeRaw as "live" | "detonate" | "replay") || undefined,
+          as_of: asOf || undefined,
+          contract_terms: contractTerms || undefined,
+          depth: depthRaw ? Number(depthRaw) : undefined,
+        });
         return sendJson(res, 200, result);
       }
 
