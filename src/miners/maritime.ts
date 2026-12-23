@@ -437,6 +437,14 @@ export interface PortCongestionResult {
   answer: string;
 }
 
+async function fetchJsonWithRetry<T>(url: string, opts: { timeoutMs?: number; cacheTtlMs?: number; headers?: Record<string, string> }, retries = 1) {
+  let res = await fetchJson<T>(url, opts);
+  for (let i = 0; i < retries && !res.ok && res.status === 0; i++) {
+    res = await fetchJson<T>(url, opts);
+  }
+  return res;
+}
+
 export async function checkPortCongestion(portQuery: string): Promise<PortCongestionResult> {
   const checkedAt = new Date().toISOString();
   const spec = matchPort(portQuery);
@@ -450,13 +458,15 @@ export async function checkPortCongestion(portQuery: string): Promise<PortConges
 
   const fromIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const [marineRes, windRes, portnetRes] = await Promise.all([
-    fetchJson<MarineWeatherResponse>(
+    fetchJsonWithRetry<MarineWeatherResponse>(
       `https://marine-api.open-meteo.com/v1/marine?latitude=${spec.lat}&longitude=${spec.lon}&current=wave_height,wave_period,wind_wave_height,swell_wave_height`,
-      { timeoutMs: 7_000, cacheTtlMs: 300_000 },
+      { timeoutMs: 4_500, cacheTtlMs: 300_000 },
+      2,
     ),
-    fetchJson<WeatherWindResponse>(
+    fetchJsonWithRetry<WeatherWindResponse>(
       `https://api.open-meteo.com/v1/forecast?latitude=${spec.lat}&longitude=${spec.lon}&current=wind_speed_10m,wind_gusts_10m,weather_code`,
-      { timeoutMs: 7_000, cacheTtlMs: 300_000 },
+      { timeoutMs: 4_500, cacheTtlMs: 300_000 },
+      2,
     ),
     spec.digitrafficCode
       ? fetchJson<DigitrafficPortCallsResponse>(
