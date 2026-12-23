@@ -420,9 +420,11 @@ export interface PortCongestionResult {
   stevedores?: string[];
   soci_critical_infrastructure?: boolean;
   exposed_industries?: string[];
-  vessels_waiting: number;
+  vessels_waiting: number | null;
+  vessels_waiting_measured: boolean;
   active_port_calls_24h: number | null;
   wait_hours: number;
+  wait_hours_basis: "portnet_and_marine_weather" | "marine_weather_estimate";
   congestion_level: "low" | "moderate" | "high" | "severe";
   marine_conditions: {
     wave_height_m: number | null;
@@ -487,7 +489,7 @@ export async function checkPortCongestion(portQuery: string): Promise<PortConges
   if (windRes.ok) sources.push("Open-Meteo Weather API (api.open-meteo.com)");
 
   let activeCalls24h: number | null = null;
-  let waitingCount = 0;
+  let waitingCount: number | null = null;
 
   if (spec.digitrafficCode && portnetRes.ok && Array.isArray(portnetRes.data?.portCalls)) {
     sources.push("Fintraffic Digitraffic Portnet API (meri.digitraffic.fi)");
@@ -498,7 +500,7 @@ export async function checkPortCongestion(portQuery: string): Promise<PortConges
       return Boolean(a?.eta && !a?.ata);
     }).length;
   } else {
-    caveats.push("Live anchorage queue counts are directly read for Finnish/Baltic ports via Digitraffic Portnet; for non-Baltic ports, congestion and wait-hour estimates reflect live coastal sea-state and wind disruption metrics rather than private AIS anchorage counts.");
+    caveats.push("Live anchorage queue counts are directly read for Finnish/Baltic ports via Digitraffic Portnet; for non-Baltic ports, vessels_waiting is null (not measured) and congestion/wait_hours reflect live coastal sea-state and wind disruption estimates rather than private AIS anchorage counts.");
   }
 
   // Deterministic disruption model based on real wave height, wind gusts, and live port calls
@@ -513,8 +515,8 @@ export async function checkPortCongestion(portQuery: string): Promise<PortConges
     else if (gustKmh >= 45) riskScore += 2;
     else if (gustKmh >= 30) riskScore += 1;
   }
-  if (waitingCount >= 12) riskScore += 2;
-  else if (waitingCount >= 5) riskScore += 1;
+  if (waitingCount !== null && waitingCount >= 12) riskScore += 2;
+  else if (waitingCount !== null && waitingCount >= 5) riskScore += 1;
 
   const congestionLevel: PortCongestionResult["congestion_level"] =
     riskScore >= 5 ? "severe" : riskScore >= 3 ? "high" : riskScore >= 1 ? "moderate" : "low";
@@ -543,8 +545,10 @@ export async function checkPortCongestion(portQuery: string): Promise<PortConges
     ...(spec.soci_critical_infrastructure !== undefined ? { soci_critical_infrastructure: spec.soci_critical_infrastructure } : {}),
     ...(spec.exposed_industries ? { exposed_industries: spec.exposed_industries } : {}),
     vessels_waiting: waitingCount,
+    vessels_waiting_measured: waitingCount !== null,
     active_port_calls_24h: activeCalls24h,
     wait_hours: waitHours,
+    wait_hours_basis: waitingCount !== null ? "portnet_and_marine_weather" : "marine_weather_estimate",
     congestion_level: congestionLevel,
     marine_conditions: {
       wave_height_m: waveH,
