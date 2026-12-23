@@ -243,7 +243,7 @@ function renderAttributionAndUnknowns(data) {
     delay_probability_and_scenario_source: "Delay probability & scenario projection",
     bilateral_links_source: "Confirmed bilateral links (osuwon-footing #7039)",
     port_telemetry_source: "Regional port telemetry (Countersign Maritime #6596)",
-    grid_exposure_source: "Regional electricity grid exposure (Chrysolite494 AEMO #6895)",
+    grid_exposure_source: "Regional electricity grid exposure (Chrysolite494 / AEMO Grid Exposure)",
   };
   $("attribution-dl").innerHTML = Object.entries(attr)
     .map(([k, v]) => `<dt>${escapeHtml(labels[k] || k)}</dt><dd>${escapeHtml(v)}</dd>`)
@@ -473,7 +473,8 @@ function renderGraph(data) {
         badgeClass: g.change_vs_normal_pct !== null && g.change_vs_normal_pct >= 50 ? "pill-err" : g.change_vs_normal_pct !== null && g.change_vs_normal_pct >= 15 ? "pill-warn" : "pill-ok",
         body: g.outage_note,
         meta: [
-          ["Provider", "Chrysolite494 / AEMO Grid Exposure (#6895)"],
+          ["Provider", "Chrysolite494 / AEMO Grid Exposure"],
+          ["Graph Link Attribution", "Countersign regional context (state-level market data, not company-specific)"],
           ["Window (UTC)", `${g.window_start_utc} (${g.window_hours}h)`],
           ["Avg / Peak / Normal", `${avg} / A$${g.window_peak_aud_mwh ?? "—"} / A$${g.normal_aud_mwh ?? "—"}`],
           ["State Spot Shock", `${shock} (supply_lost: null)`],
@@ -591,7 +592,7 @@ function renderGraph(data) {
   });
 
   const colHeaders = `
-    <text x="24" y="26" class="svg-col-label">Ports (#6596) &amp; AEMO Grid (#6895)</text>
+    <text x="24" y="26" class="svg-col-label">Ports (#6596) &amp; AEMO Grid (State)</text>
     <text x="345" y="26" class="svg-col-label">Target &amp; GLEIF LEI (#6515)</text>
     <text x="644" y="26" class="svg-col-label">Footing Links (#7039) &amp; Industries</text>
   `;

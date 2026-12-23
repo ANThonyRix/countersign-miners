@@ -289,6 +289,10 @@ interface ChrysoliteAemoResponse {
       spot_cost_change_aud?: number;
     }>;
   };
+  map?: {
+    nodes?: MapNode[];
+    links?: MapLink[];
+  };
 }
 
 interface SenseiContractResponse {
@@ -758,7 +762,7 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
         }))
     : Promise.resolve(null);
 
-  // Determine NEM electricity grid zones to check via Chrysolite494 (#6895 AEMO Grid Exposure)
+  // Determine NEM electricity grid zones to check via Chrysolite494 / AEMO Grid Exposure
   const STATE_TO_NEM: Record<string, string> = {
     VIC: "VIC1",
     NSW: "NSW1",
@@ -777,18 +781,14 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
     }
   }
   const uniqueNemZones = nemZonesToCheck.slice(0, 2);
-  // Use a 6-hour lagged 3h UTC window so AEMO 5-minute settled intervals have 100% coverage
-  const aemoWindowStart = new Date(Math.floor((Date.now() - 6 * 60 * 60 * 1000) / 3_600_000) * 3_600_000)
-    .toISOString()
-    .replace(/\.\d{3}Z$/, "Z");
 
   const tAemo = Date.now();
   const aemoPromise =
     mode !== "replay" && uniqueNemZones.length > 0
       ? Promise.all(
           uniqueNemZones.map(async (zone) => {
-            const url = `https://telegraph-provider.vercel.app/api/aemo-exposure?node_or_zone=${encodeURIComponent(zone)}&interval_start=${encodeURIComponent(aemoWindowStart)}&window_hours=3`;
-            const res = await fetchJson<ChrysoliteAemoResponse>(url, { timeoutMs: 8_000, cacheTtlMs: 10 * 60_000 });
+            const url = `https://telegraph-provider.vercel.app/api/aemo-exposure?node_or_zone=${encodeURIComponent(zone)}&interval_start=latest&window_hours=3`;
+            const res = await fetchJson<ChrysoliteAemoResponse>(url, { timeoutMs: 9_000, cacheTtlMs: 5 * 60_000 });
             return res.ok && res.data?.exposure ? { zone, data: res.data } : null;
           }),
         ).then((arr) => ({
@@ -1145,7 +1145,7 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
     });
   }
 
-  // Process Chrysolite494 (#6895 AEMO NEM Grid Exposure)
+  // Process Chrysolite494 / AEMO Grid Exposure (latest 3h settled NEM window + native map nodes/links)
   const gridExposure: SupplyChainPropagationResult["grid_exposure"] = [];
   for (const item of aemoOut.items) {
     const d = item.data;
@@ -1166,7 +1166,7 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
     const entry: SupplyChainPropagationResult["grid_exposure"][number] = {
       region,
       state: stateCode,
-      window_start_utc: d.window?.start ?? d.start_utc ?? aemoWindowStart,
+      window_start_utc: d.window?.start ?? d.start_utc ?? checkedAt,
       window_hours: Number(d.window?.hours ?? 3),
       window_average_aud_mwh: typeof price.window_average === "number" ? price.window_average : null,
       window_peak_aud_mwh: typeof price.window_peak === "number" ? price.window_peak : null,
@@ -1181,70 +1181,89 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
       outage_note:
         d.outage_note ??
         "Measures AEMO spot-price shock only (supply_lost and outage_hours remain null; a price spike is not a blackout and is not an actual customer bill).",
-      source: "Chrysolite494 / AEMO Grid Exposure (#6895, telegraph-provider.vercel.app)",
+      source: "Chrysolite494 / AEMO Grid Exposure",
     };
     gridExposure.push(entry);
 
     const gridId = `grid:${region}`;
-    addNode({
-      id: gridId,
-      type: "grid",
-      name: `AEMO NEM ${region} (${stateCode})`,
-      evidence_class: "live_telemetry",
-      source: "Chrysolite494 / AEMO Grid Exposure (#6895)",
-      metadata: {
-        window_start_utc: entry.window_start_utc,
-        window_hours: entry.window_hours,
-        window_average_aud_mwh: entry.window_average_aud_mwh,
-        window_peak_aud_mwh: entry.window_peak_aud_mwh,
-        change_vs_normal_pct: entry.change_vs_normal_pct,
-        total_spot_cost_change_aud: entry.total_spot_cost_change_aud,
-        supply_lost: null,
-        outage_hours: null,
-      },
-    });
+    // Consume Chrysolite494's native map.nodes & map.links (grid -> state ANZSIC industries) when provided
+    if (d.map?.nodes?.length) {
+      for (const n of d.map.nodes) {
+        addNode({
+          ...n,
+          source: n.source || "Chrysolite494 / AEMO Grid Exposure",
+        });
+      }
+      for (const l of d.map.links ?? []) {
+        links.push({
+          ...l,
+          source: l.source || "Chrysolite494 / AEMO Grid Exposure",
+        });
+      }
+    } else {
+      addNode({
+        id: gridId,
+        type: "grid",
+        name: `AEMO NEM ${region} (${stateCode})`,
+        evidence_class: "live_telemetry",
+        source: "Chrysolite494 / AEMO Grid Exposure",
+        metadata: {
+          window_start_utc: entry.window_start_utc,
+          window_hours: entry.window_hours,
+          window_average_aud_mwh: entry.window_average_aud_mwh,
+          window_peak_aud_mwh: entry.window_peak_aud_mwh,
+          change_vs_normal_pct: entry.change_vs_normal_pct,
+          total_spot_cost_change_aud: entry.total_spot_cost_change_aud,
+          supply_lost: null,
+          outage_hours: null,
+        },
+      });
+    }
+
+    // Explicitly attribute the grid-to-company visual context link to Countersign (NOT Chrysolite494),
+    // because Chrysolite494's AEMO Grid Exposure is state-and-industry level only.
     links.push({
       from: gridId,
       to: rootId,
-      relation: `regional electricity market context (avg A$${entry.window_average_aud_mwh ?? "n/a"}/MWh vs normal A$${entry.normal_aud_mwh ?? "n/a"}/MWh; spot-price shock only, not a blackout)`,
+      relation: `Countersign regional context: target operates in ${stateCode} (AEMO avg A$${entry.window_average_aud_mwh ?? "n/a"}/MWh vs normal A$${entry.normal_aud_mwh ?? "n/a"}/MWh; state-level spot-price context only, not company-specific exposure or blackout)`,
       order: 1,
-      evidence_class: "live_telemetry",
-      source: "Chrysolite494 / AEMO Grid Exposure (#6895)",
+      evidence_class: "scenario_projection",
+      source: "Countersign regional context (wrapping Chrysolite494 / AEMO Grid Exposure state data)",
     });
   }
 
   if (gridExposure.length > 0) {
-    sources.add("AEMO NEM Grid Exposure by Chrysolite494 (#6895, telegraph-provider.vercel.app)");
+    sources.add("Chrysolite494 / AEMO Grid Exposure (telegraph-provider.vercel.app/api/aemo-exposure)");
     factors.push(
-      `AEMO NEM regional electricity spot context via Chrysolite494 (#6895, price shock only — not a blackout): ${gridExposure.map((g) => `${g.region} avg A$${g.window_average_aud_mwh ?? "n/a"}/MWh (normal A$${g.normal_aud_mwh ?? "n/a"})`).join("; ")}.`,
+      `State-level AEMO NEM electricity spot context via Chrysolite494 / AEMO Grid Exposure (price shock only — not a blackout and not company-specific): ${gridExposure.map((g) => `${g.region} avg A$${g.window_average_aud_mwh ?? "n/a"}/MWh (normal A$${g.normal_aud_mwh ?? "n/a"})`).join("; ")}.`,
     );
     partnerIntegrations.push({
       builder: "Chrysolite494",
-      service: "AEMO NEM Grid Exposure (#6895)",
-      endpoint: `https://telegraph-provider.vercel.app/api/aemo-exposure?node_or_zone=${uniqueNemZones[0]}&interval_start=${aemoWindowStart}&window_hours=3`,
+      service: "Chrysolite494 / AEMO Grid Exposure",
+      endpoint: `https://telegraph-provider.vercel.app/api/aemo-exposure?node_or_zone=${uniqueNemZones[0]}&interval_start=latest&window_hours=3`,
       status: "live_ok",
       elapsed_ms: aemoOut.elapsed,
       items_contributed: gridExposure.length,
-      note: "AEMO 5-minute spot-price shock vs 14-day baseline; supply_lost & outage_hours remain null (price spike != blackout).",
+      note: "Latest 3h settled AEMO NEM window + native grid->industry map nodes; state/industry level only (supply_lost: null; grid->company context link added by Countersign).",
     });
   } else if (mode === "replay" && uniqueNemZones.length > 0) {
     partnerIntegrations.push({
       builder: "Chrysolite494",
-      service: "AEMO NEM Grid Exposure (#6895)",
+      service: "Chrysolite494 / AEMO Grid Exposure",
       endpoint: "https://telegraph-provider.vercel.app/api/aemo-exposure",
       status: "skipped",
       items_contributed: 0,
-      note: "Current rolling AEMO NEM spot window excluded in Replay mode to prevent post-as_of leakage.",
+      note: "Latest live AEMO NEM spot window excluded in Replay mode to prevent post-as_of leakage.",
     });
   } else if (uniqueNemZones.length > 0) {
     partnerIntegrations.push({
       builder: "Chrysolite494",
-      service: "AEMO NEM Grid Exposure (#6895)",
+      service: "Chrysolite494 / AEMO Grid Exposure",
       endpoint: "https://telegraph-provider.vercel.app/api/aemo-exposure",
       status: "unavailable",
       elapsed_ms: aemoOut.elapsed,
       items_contributed: 0,
-      note: "AEMO exposure endpoint did not return data for the requested rolling window.",
+      note: "AEMO Grid Exposure endpoint did not return data for the latest window.",
     });
   }
 
@@ -1403,7 +1422,7 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
       delay_probability_and_scenario_source: "Countersign deterministic scenario model + live Open-Meteo port weather (evidence_class: scenario_projection / live_telemetry). Not derived from or endorsed by osuwon-footing.",
       bilateral_links_source: "osuwon-footing by ace (#7039, https://osuwon-footing.ace-won.workers.dev) — confirmed public supplier/customer links only, with verbatim source_url, document_date, quote, and effect preserved as 'unknown'.",
       port_telemetry_source: "Countersign Maritime (#6596) + Open-Meteo Marine — regional gateway port conditions only; company/supplier port routing is marked unverified_not_in_source unless explicitly sourced.",
-      grid_exposure_source: "Chrysolite494 (#6895, https://telegraph-provider.vercel.app/api/aemo-exposure) — AEMO 5-minute NEM regional spot-price shock vs 14-day baseline; supply_lost and outage_hours stay null (price spike is not a blackout and not an actual bill).",
+      grid_exposure_source: "Chrysolite494 / AEMO Grid Exposure (https://telegraph-provider.vercel.app/api/aemo-exposure) — state-and-industry AEMO 5-minute NEM spot-price shock vs 14-day baseline (supply_lost & outage_hours stay null; price spike is not a blackout or an actual bill). Visual link to the target company's operating state is Countersign regional context, not a company-level claim from Chrysolite494.",
     },
     corporate_identity: corporateIdentity,
     ports_assessed: assessedPorts,
