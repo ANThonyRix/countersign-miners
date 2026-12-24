@@ -6,7 +6,7 @@
 - **Miner Owner / `feeAddress`:** `0x8b1e102902cc4bbDBb76274569ccf9E0828F1eF7`
 - **Target Active Miners Tested (completing 14/14 LIVE miner MCP receipt coverage):** newly activated `countersign-intel` (`6762`), plus Cascade cross-verification on `countersign-registry` (`6515`) and `countersign-maritime` (`6596`)
 - **Missions & Commercial Initiatives Covered:** Telegraph Cascade (Australian Enterprise Cyber-Impact & Supply-Chain/Port Disruption Intelligence), Mission 16 (Business & Commerce), Mission 08 (Commodities), Mission 14 (Security)
-- **Total Spend (Day 6):** `$0.03` test USDC (`3 × 10,000 uUSDC`), cumulative MCP spend `$0.24` across 6 distinct UTC dates (`2026-12-19` through `2026-12-24`)
+- **Total Spend (Day 6):** `$0.06` test USDC (`6 × 10,000 uUSDC` across Epochs `263` & `265`, including 3 cross-builder Telegraph Cascade calls to Go Hard Sensei `#6893` & `#7040`), cumulative MCP spend `$0.27` across 6 distinct UTC dates (`2026-12-19` through `2026-12-24`)
 
 ## Paid Queries & Cryptographic Receipts
 
@@ -30,3 +30,19 @@
 - **Epoch:** `263` (`rail: escrow`, `settlement: epoch`, `amount_uusdc: 10000`)
 - **`receipt_hash`:** `0x8796e293247be4dcc5b5fe41fb08626f9c5ea377007e0b8f7eb02f200a32e285`
 - **`signal_hash`:** `0xa7ee59d552141e191ac81aaf439b032f966d2d1f37de8717a1e32dc9dd706e87`
+
+## Cross-Builder Telegraph Cascade Paid Calls (Epoch 265)
+
+### 4. `sensei-contract-triggers` (`#6893`, by Go Hard Sensei) — `POST /contract-triggers`
+- **Payload (`contract`):** Hypothetical example SLA (`AUD 100,000` monthly fee, `99.5%` uptime, `5%` per 24h capped at `25%`, termination `> 72h`, `168h` outage).
+- **Result:** `verdict = "Non-compliant"`, exact `25%` service credit (`AUD 25,000` cap reached), termination right arisen (`7 days > 72 hours`), `missing = []`.
+- **Epoch:** `265` (`rail: escrow`, `settlement: epoch`, `amount_uusdc: 10000`)
+- **`receipt_hash`:** `0x29115e781902d5b6d8f559143255e499d7a98b1304caf54037ea1d237824dec6`
+- **`signal_hash`:** `0x4da2017777052ad18bbddb3382ff4fe3cc09068ca55d3a7a0f8e0bd31ef9ecac`
+
+### 5. `sensei-disruption-cost` (`#7040`, by Go Hard Sensei) — `POST /disruption-cost`
+- **Payload (`contract`):** Hypothetical multi-duration JSON payload (`lasts_hours: [24, 168, 720]`).
+- **Result:** Paid call completed through Telegraph; surfaced JSON-in-`contract` parsing feedback shared with Go Hard Sensei so `providers[].by_length` parses identically to direct calls.
+- **Epoch:** `265` (`rail: escrow`, `settlement: epoch`, `amount_uusdc: 10000`)
+- **`receipt_hash`:** `0x7ac8adae3807c4f87b4dca4006d98201afe1fdec68e91075f676301b7f40d354`
+- **`signal_hash`:** `0x66a472422075d669541d7e9de87c331b54471821b923c5f9cbf8d63f528a5ad5`
