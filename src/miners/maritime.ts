@@ -566,7 +566,7 @@ export async function checkPortCongestion(portQuery: string): Promise<PortConges
 
 export interface ShipmentDelayRiskResult {
   shipment: string;
-  risk_level: "low" | "moderate" | "high" | "critical";
+  risk_level: "low" | "moderate" | "high" | "severe";
   delay_probability: number;
   factors: string[];
   ports_assessed: Array<{ port: string; locode: string; congestion_level: string; wait_hours: number }>;
@@ -674,7 +674,7 @@ export async function assessShipmentDelayRisk(shipmentText: string): Promise<Shi
 
   const delayProbability = Number(Math.min(0.95, Math.max(0.05, prob)).toFixed(2));
   const riskLevel: ShipmentDelayRiskResult["risk_level"] =
-    delayProbability >= 0.7 ? "critical" : delayProbability >= 0.45 ? "high" : delayProbability >= 0.25 ? "moderate" : "low";
+    delayProbability >= 0.7 ? "severe" : delayProbability >= 0.45 ? "high" : delayProbability >= 0.25 ? "moderate" : "low";
 
   const summary = `Shipment delay risk is ${riskLevel.toUpperCase()} (probability ${(delayProbability * 100).toFixed(0)}%). ${factors.join(" ")}`;
 

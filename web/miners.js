@@ -787,7 +787,7 @@ function summarizeResponse(ep, data) {
   }
   if (ep.id === "delay-risk") {
     const lvl = String(data.risk_level ?? "low");
-    const cls = lvl === "critical" || lvl === "high" ? "err" : lvl === "moderate" ? "warn" : "ok";
+    const cls = lvl === "severe" || lvl === "critical" || lvl === "high" ? "err" : lvl === "moderate" ? "warn" : "ok";
     return { cls, pill: `${lvl.toUpperCase()} · ${Math.round((data.delay_probability ?? 0) * 100)}%`, text: data.summary ?? "Risk assessed." };
   }
   if (ep.id === "academic-search") {
@@ -841,7 +841,7 @@ function summarizeResponse(ep, data) {
   }
   if (ep.id === "supply-chain-propagate") {
     const lvl = String(data.risk_level ?? "moderate");
-    const cls = lvl === "critical" || lvl === "high" ? "err" : lvl === "moderate" ? "warn" : "ok";
+    const cls = lvl === "severe" || lvl === "critical" || lvl === "high" ? "err" : lvl === "moderate" ? "warn" : "ok";
     const orgLinks = data.propagation_orders?.order_2_dependent_organisations?.length ?? 0;
     const ports = data.ports_assessed?.length ?? 0;
     return {

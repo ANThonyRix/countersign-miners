@@ -47,7 +47,7 @@ export interface PartnerIntegrationStatus {
 export interface HorizonProjection {
   duration: DisruptionDuration;
   evidence_class: "scenario_projection";
-  estimated_delay_risk: "low" | "moderate" | "high" | "critical";
+  estimated_delay_risk: "low" | "moderate" | "high" | "severe";
   operational_impact: string;
   affected_industries: string[];
   assumptions: string[];
@@ -61,7 +61,7 @@ export interface SupplyChainPropagationResult {
   simulated: boolean;
   duration: DisruptionDuration;
   as_of: string | null;
-  risk_level: "low" | "moderate" | "high" | "critical";
+  risk_level: "low" | "moderate" | "high" | "severe";
   delay_probability: number;
   factors: string[];
   summary: string;
@@ -341,7 +341,7 @@ interface SupplyChainProfile {
     mechanism: string;
     reference_source: string;
   }>;
-  horizons: Record<DisruptionDuration, { risk: "low" | "moderate" | "high" | "critical"; impact: string; assumptions: string[] }>;
+  horizons: Record<DisruptionDuration, { risk: "low" | "moderate" | "high" | "severe"; impact: string; assumptions: string[] }>;
   precedent?: {
     event: string;
     date: string;
@@ -402,7 +402,7 @@ const AU_SUPPLY_CHAIN_PROFILES: SupplyChainProfile[] = [
         assumptions: ["Sustained WMS/ordering outage across multiple DCs without full failover.", "Alternative grocery channels cannot immediately absorb 100% of displaced perishable volume."],
       },
       "30d": {
-        risk: "critical",
+        risk: "severe",
         impact: "Material working-capital stress for single-buyer agricultural suppliers, contract SLA breaches with transport/automation vendors, and measurable quarterly retail margin compression.",
         assumptions: ["No full system restoration within 14 days.", "Force-majeure / cyber-exclusion clauses in vendor contracts remain contested."],
       },
@@ -454,12 +454,12 @@ const AU_SUPPLY_CHAIN_PROFILES: SupplyChainProfile[] = [
         assumptions: ["IT isolation disconnects internet-facing EDI/gate systems (as in DP World Nov 2023).", "Competing stevedores (Patrick, VICT, Hutchison) remain operational but cannot immediately re-berth already-discharged boxes."],
       },
       "7d": {
-        risk: "critical",
+        risk: "severe",
         impact: "Tens of thousands of containers accumulate on quayside; importers incur detention/storage disputes, regional retail replenishment slips, and vessel schedules skip secondary ports.",
         assumptions: ["Multi-day terminal outage across 2+ capital-city gateways.", "Yard density exceeds 85% working capacity, slowing recovery throughput."],
       },
       "30d": {
-        risk: "critical",
+        risk: "severe",
         impact: "Extended vessel-rotation disruption across Asia-Oceania shipping lines, acute manufacturing/construction input shortages, and formal regulatory/insurance claims across importers.",
         assumptions: ["Sustained stevedore incapacity or prolonged manual-only clearance.", "No emergency diversion of entire shipping alliances within 14 days."],
       },
@@ -516,7 +516,7 @@ const AU_SUPPLY_CHAIN_PROFILES: SupplyChainProfile[] = [
         assumptions: ["Competing couriers hit capacity ceilings quickly in regional postcodes."],
       },
       "30d": {
-        risk: "critical",
+        risk: "severe",
         impact: "Severe cash-flow impact on online-only SMEs, delayed statutory/government mail, and material SLA penalties on StarTrack B2B logistics contracts.",
         assumptions: ["Prolonged sorting or customs-clearance outage exceeding 2 weeks."],
       },
@@ -599,12 +599,12 @@ const AU_SUPPLY_CHAIN_PROFILES: SupplyChainProfile[] = [
         assumptions: ["Core payment gateway or corporate banking portal degraded."],
       },
       "7d": {
-        risk: "critical",
+        risk: "severe",
         impact: "Liquidity squeeze on SME suppliers waiting on receivables; delayed port/customs duty payments and letters of credit hold physical shipments.",
         assumptions: ["Corporate payment rails remain unavailable across a weekly payroll/settlement cycle."],
       },
       "30d": {
-        risk: "critical",
+        risk: "severe",
         impact: "Systemic working-capital contagion across agribusiness and SME logistics chains; regulatory intervention by APRA/RBA and large-scale client migration.",
         assumptions: ["Unresolved core banking outage exceeding regulatory tolerance limits."],
       },
@@ -647,8 +647,8 @@ export function extractTargetAndDuration(rawInput: string, explicitDuration?: st
   return { target: text, duration };
 }
 
-function riskToProbability(risk: "low" | "moderate" | "high" | "critical"): number {
-  if (risk === "critical") return 0.86;
+function riskToProbability(risk: "low" | "moderate" | "high" | "severe"): number {
+  if (risk === "severe") return 0.86;
   if (risk === "high") return 0.68;
   if (risk === "moderate") return 0.42;
   return 0.18;
@@ -1341,7 +1341,7 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
   const buildFallbackHorizon = (dur: DisruptionDuration): HorizonProjection => {
     const baseProb = baseDelay?.delay_probability ?? 0.35;
     const risk: HorizonProjection["estimated_delay_risk"] =
-      dur === "30d" ? "critical" : dur === "7d" ? (baseProb >= 0.45 ? "high" : "moderate") : baseProb >= 0.65 ? "high" : "moderate";
+      dur === "30d" ? "severe" : dur === "7d" ? (baseProb >= 0.45 ? "high" : "moderate") : baseProb >= 0.65 ? "high" : "moderate";
     return {
       duration: dur,
       evidence_class: "scenario_projection",
@@ -1413,7 +1413,7 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
   const riskLevel: SupplyChainPropagationResult["risk_level"] = isStandardShipmentQuery && baseDelay
     ? baseDelay.risk_level
     : delayProbability >= 0.75
-      ? "critical"
+      ? "severe"
       : delayProbability >= 0.5
         ? "high"
         : delayProbability >= 0.28
