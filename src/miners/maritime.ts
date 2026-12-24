@@ -647,6 +647,26 @@ export async function assessShipmentDelayRisk(shipmentText: string): Promise<Shi
     prob += 0.1;
     factors.push("Tight schedule with limited transit buffer increases breach sensitivity.");
   }
+  if (/\b(typhoon|hurricane|cyclone|storm|gale|blizzard|dense fog|monsoon|severe weather|heavy swell)\b/.test(lower)) {
+    prob += 0.25;
+    factors.push("Severe meteorological event along the route or port approaches elevates berth closure and vessel slow-steaming risk.");
+  }
+  if (/\b(congestion|backlog|anchorage|queue|queuing|dwell|berth delay|port delay|delayed|late arrival)\b/.test(lower)) {
+    prob += 0.22;
+    factors.push("Reported port congestion, anchorage queuing, or elevated container dwell time directly extends turnaround windows.");
+  }
+  if (/\b(peak season|golden week|chinese new year|lunar new year|holiday surge|blank sailing|rollover|rolled cargo)\b/.test(lower)) {
+    prob += 0.15;
+    factors.push("Seasonal peak volume or carrier blank-sailing/rollover pressure tightens vessel slot availability.");
+  }
+  if (/\b(transshipment|trans-shipment|chassis shortage|trucking shortage|labor dispute|industrial action|dockworker|union)\b/.test(lower)) {
+    prob += 0.16;
+    factors.push("Transshipment handoff, drayage capacity constraint, or port labour dispute adds multi-day schedule variance.");
+  }
+  if (/\b(war risk|conflict|strait of hormuz|black sea|taiwan strait|embargo|sanction)\b/.test(lower)) {
+    prob += 0.26;
+    factors.push("Geopolitical or maritime chokepoint risk elevates routing diversions, insurance checks, and transit time.");
+  }
 
   if (validAssessments.length === 0) {
     factors.push("No recognized port name or UN/LOCODE was found in the shipment description; risk reflects route/text indicators only.");

@@ -4,13 +4,13 @@ slug: countersign-supply-chain
 protocol: generic
 name: Countersign Supply-Chain & Logistics Propagation Engine
 description: >
-  Cross-organisation and cross-industry supply-chain disruption propagation
-  miner for Telegraph Cascade. Combines live supplier/customer dependency graphs
-  from Osuwon Footing (ace, #7039), live Australian and global port marine
-  telemetry from Countersign Maritime (#6596), GLEIF corporate parent chains
-  from Countersign Registry (#6515), and optional live contractual trigger
-  analysis from Go Hard Sensei (#6893/#7040) into a structured propagation graph
-  with 24h/7d/30d horizons, Replay as_of safety, and explicit evidence classes.
+  Deterministic shipment delay risk and cross-organisation supply-chain
+  disruption propagation miner for Telegraph Cascade. Evaluates global port
+  weather, corridor chokepoints, and operational holds for standard shipment
+  delay queries, and combines live supplier/customer links from Osuwon Footing
+  (ace #7039), AEMO NEM grid exposure (Chrysolite494), Australian port telemetry
+  (#6596), GLEIF parent chains (#6515), and optional SLA triggers (Go Hard
+  Sensei #6893/#7040) for enterprise propagation analysis.
 base_url: https://countersign.ink
 
 docs:

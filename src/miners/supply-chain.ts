@@ -664,9 +664,21 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
   const profile = matchProfile(target);
   const matchedDirectPort = matchPort(target);
 
+  // Detect standard SHIPMENT_DELAY_RISK_GENERAL free-text freight/route queries (e.g. Telegraph validator
+  // asking about Shanghai -> Rotterdam via Suez, customs hold, typhoon, etc.) vs Cascade org propagation.
+  const looksLikeShipmentRoute =
+    !profile &&
+    !query.mode &&
+    !query.as_of &&
+    !query.contract_terms &&
+    (/\b(shipment|container|vessel|cargo|freight|transit|corridor|customs|teu|bill of lading|rerout|eta|etd|delay|canal|strait|typhoon|hurricane|congestion|from\s+.+\s+to\s+)\b/i.test(
+      target,
+    ) ||
+      target.split(/\s+/).length >= 6);
+
   const canonicalLabel = profile?.canonicalName ?? matchedDirectPort?.name ?? target;
-  const aceOrgQuery = profile?.aceQueryName ?? (!matchedDirectPort ? target : null);
-  const registryQuery = profile?.registryQuery ?? (!matchedDirectPort ? target : null);
+  const aceOrgQuery = looksLikeShipmentRoute ? null : (profile?.aceQueryName ?? (!matchedDirectPort ? target : null));
+  const registryQuery = looksLikeShipmentRoute ? null : (profile?.registryQuery ?? (!matchedDirectPort ? target : null));
 
   // Determine ports to check live via Countersign Maritime (#6596)
   const portCodesToCheck: string[] = [];
@@ -1043,6 +1055,22 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
     else if (p.congestion_level === "moderate") maxPortRiskBoost = Math.max(maxPortRiskBoost, 0.06);
   }
 
+  // Merge any multi-port assessments detected inside assessShipmentDelayRisk (e.g. origin + destination ports)
+  if (baseDelay?.ports_assessed?.length) {
+    for (const bp of baseDelay.ports_assessed) {
+      if (!assessedPorts.some((p) => p.locode === bp.locode)) {
+        assessedPorts.push({
+          port: bp.port,
+          locode: bp.locode,
+          country: bp.locode.slice(0, 2),
+          congestion_level: bp.congestion_level,
+          wait_hours: bp.wait_hours,
+        });
+      }
+    }
+    for (const s of baseDelay.sources) sources.add(s);
+  }
+
   if (assessedPorts.length > 0) {
     const elevated = assessedPorts.filter((p) => p.congestion_level === "high" || p.congestion_level === "severe");
     if (elevated.length > 0) {
@@ -1373,13 +1401,24 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
       ? baseDelay.delay_probability
       : Math.min(0.95, Number((riskToProbability(activeHorizon.estimated_delay_risk) + maxPortRiskBoost).toFixed(2)));
 
+  const isStandardShipmentQuery = looksLikeShipmentRoute && Boolean(baseDelay);
+
   if (baseDelay?.factors?.length) {
     for (const f of baseDelay.factors) factors.push(f);
   }
-  factors.push(`Scenario horizon (${duration}, ${mode.toUpperCase()}): ${activeHorizon.operational_impact}`);
+  if (!isStandardShipmentQuery) {
+    factors.push(`Scenario horizon (${duration}, ${mode.toUpperCase()}): ${activeHorizon.operational_impact}`);
+  }
 
-  const riskLevel: SupplyChainPropagationResult["risk_level"] =
-    delayProbability >= 0.75 ? "critical" : delayProbability >= 0.5 ? "high" : delayProbability >= 0.28 ? "moderate" : "low";
+  const riskLevel: SupplyChainPropagationResult["risk_level"] = isStandardShipmentQuery && baseDelay
+    ? baseDelay.risk_level
+    : delayProbability >= 0.75
+      ? "critical"
+      : delayProbability >= 0.5
+        ? "high"
+        : delayProbability >= 0.28
+          ? "moderate"
+          : "low";
 
   const unknowns: string[] = [
     "Private warehouse safety-stock days and internal failover capacity are not public and are not guessed.",
@@ -1389,7 +1428,7 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
   if (!query.contract_terms) {
     unknowns.push("Contractual SLA credit caps, force-majeure/cyber exclusions, and termination thresholds are unknown until contract_terms are provided (routed to Go Hard Sensei #6893/#7040).");
   }
-  if (order2Orgs.length === 0) {
+  if (order2Orgs.length === 0 && !isStandardShipmentQuery) {
     unknowns.push(`No named bilateral supplier/customer disclosures were returned by Osuwon Footing for "${canonicalLabel}".`);
   }
 
@@ -1401,9 +1440,13 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
       ? `osuwon-footing (ace, #7039): ${order2Orgs.length} confirmed public bilateral org link(s) (all marked effect="unknown"; Footing supplies sourced links only and does not assert delay probabilities or operational impacts)`
       : `osuwon-footing (ace, #7039): temporarily unavailable (${aceIntegration.note ?? "timeout"})`;
 
+  // For standard SHIPMENT_DELAY_RISK_GENERAL route queries, return the crisp, validated maritime delay summary
+  // directly (matching #6596 countersign-maritime) rather than Cascade simulation boilerplate.
   const summary =
-    `[${modeLabel}] Countersign scenario model (${canonicalLabel}): ${riskLevel.toUpperCase()} delay/cascade risk (${Math.round(delayProbability * 100)}% Countersign model estimate from ${duration} sector profile + live Open-Meteo port weather; Countersign scenario projection, NOT from osuwon-footing: ${activeHorizon.operational_impact}). ` +
-    `Separate evidence inputs — ${footingClause}; Countersign Maritime (#6596): ${assessedPorts.length} regional AU gateway port(s) checked live (unlinked to individual Footing suppliers).`;
+    isStandardShipmentQuery && baseDelay
+      ? baseDelay.summary
+      : `[${modeLabel}] Countersign scenario model (${canonicalLabel}): ${riskLevel.toUpperCase()} delay/cascade risk (${Math.round(delayProbability * 100)}% Countersign model estimate from ${duration} sector profile + live Open-Meteo port weather; Countersign scenario projection, NOT from osuwon-footing: ${activeHorizon.operational_impact}). ` +
+        `Separate evidence inputs — ${footingClause}; Countersign Maritime (#6596): ${assessedPorts.length} regional AU gateway port(s) checked live (unlinked to individual Footing suppliers).`;
 
   return {
     target: canonicalLabel,
