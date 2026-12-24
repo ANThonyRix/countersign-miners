@@ -157,6 +157,34 @@ function renderFootingTable(data) {
     .join("");
 }
 
+function renderTerminalsTable(data) {
+  const ops = data.terminal_operations ?? [];
+  const panel = $("terminals-panel");
+  if (!ops.length) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  $("terminals-count").textContent = `${ops.length} terminal${ops.length === 1 ? "" : "s"}`;
+  $("terminals-tbody").innerHTML = ops
+    .map((t) => {
+      const quoteHtml = t.quote ? `<span class="quote-snippet">“${escapeHtml(t.quote)}”</span>` : "";
+      const srcLink = t.source_url
+        ? `<a href="${escapeHtml(t.source_url)}" target="_blank" rel="noopener">Productivity Commission Report No. 99 (CC BY 4.0)</a>`
+        : `<span class="muted">${escapeHtml(t.source)}</span>`;
+      return `
+        <tr>
+          <td><strong>${escapeHtml(t.operator)}</strong></td>
+          <td>${escapeHtml(t.port)}</td>
+          <td><span class="pill pill-ok">${escapeHtml(t.relation || "operates a terminal at")}</span></td>
+          <td><span class="pill pill-neutral mono">${escapeHtml(t.as_of_label || `as of ${t.as_of || "2022"}`)}</span></td>
+          <td>${srcLink}${quoteHtml}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
 function renderPortsTable(data) {
   const ports = data.ports_assessed ?? [];
   $("ports-count").textContent = `${ports.length} port${ports.length === 1 ? "" : "s"}`;
@@ -694,6 +722,7 @@ async function runPropagation(ev) {
     renderPartners(data);
     renderPrecedentAndContract(data);
     renderFootingTable(data);
+    renderTerminalsTable(data);
     renderPortsTable(data);
     renderGridTable(data);
     renderAttributionAndUnknowns(data);

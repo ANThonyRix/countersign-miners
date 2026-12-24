@@ -148,6 +148,18 @@ export interface SupplyChainPropagationResult {
       reference_source: string;
     }>;
   };
+  terminal_operations: Array<{
+    operator: string;
+    port: string;
+    city?: string;
+    relation: "operates a terminal at";
+    as_of: string;
+    as_of_label: string;
+    quote: string;
+    source_url: string;
+    source: string;
+    evidence_class: "confirmed_public_link";
+  }>;
   horizons: Record<DisruptionDuration, HorizonProjection>;
   historical_precedent: {
     event: string;
@@ -244,6 +256,15 @@ interface AceFootingRelationItem {
   date?: string;
 }
 
+interface AceOperatesAtItem {
+  operator?: string;
+  port?: string;
+  city?: string;
+  quote?: string;
+  as_of?: string;
+  source_url?: string;
+}
+
 interface AceFootingResponse {
   miner?: string;
   sources?: AceFootingSource[];
@@ -252,6 +273,7 @@ interface AceFootingResponse {
     name?: string;
     relies_on_it?: AceFootingRelationItem[];
     sells_to_it?: AceFootingRelationItem[];
+    operates_at?: AceOperatesAtItem[];
     map?: {
       nodes?: AceFootingNode[];
       links?: AceFootingLink[];
@@ -845,15 +867,18 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
     source: "Query target",
   });
 
-  // Process ace (Osuwon Footing #7039) live supplier/customer graph.
+  // Process ace (Osuwon Footing #7039) live supplier/customer graph + separate result.operates_at terminal links.
   // Per ace's integration guidance: read result.relies_on_it and result.sells_to_it directly,
   // carry source_url/document_date/quote/status through verbatim, preserve effect: "unknown"
-  // wherever osuwon-footing marks it unknown, and never assert unverified supplier-to-port routing.
+  // wherever osuwon-footing marks it unknown, keep result.operates_at strictly separate from supplier links
+  // labelled "as of <year>", and never assert unverified supplier-to-port routing.
   const order2Orgs: SupplyChainPropagationResult["propagation_orders"]["order_2_dependent_organisations"] = [];
+  const terminalOperations: SupplyChainPropagationResult["terminal_operations"] = [];
   if (aceOut && aceOut.res.ok && aceOut.res.data?.result) {
     const aceData = aceOut.res.data;
     const aceResult = aceData.result!;
     let contributed = 0;
+    let terminalContributed = 0;
 
     const processAceList = (
       items: AceFootingRelationItem[] | undefined,
@@ -934,20 +959,78 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
     processAceList(aceResult.relies_on_it, "relies_on_target");
     processAceList(aceResult.sells_to_it, "supplies_target");
 
+    // Process result.operates_at separately from supplier/customer links (labelled "as of <as_of>")
+    for (const op of aceResult.operates_at ?? []) {
+      const operator = (op.operator ?? "").trim();
+      const portName = (op.port ?? "").trim();
+      if (!operator || !portName) continue;
+      const opAsOf = (op.as_of ?? "2022").trim();
+      // Replay cutoff guard: year-only as_of like "2022" is treated as end of that year ("2022-12-31")
+      if (mode === "replay" && asOf) {
+        const cutoff = asOf.slice(0, 10);
+        const cmpDate = /^\d{4}$/.test(opAsOf) ? `${opAsOf}-12-21` : opAsOf;
+        if (cmpDate > cutoff) continue;
+      }
+      const asOfLabel = `as of ${opAsOf}`;
+      terminalOperations.push({
+        operator,
+        port: portName,
+        city: op.city,
+        relation: "operates a terminal at",
+        as_of: opAsOf,
+        as_of_label: asOfLabel,
+        quote: op.quote ?? "",
+        source_url: op.source_url ?? "",
+        source: "osuwon-footing by ace (#7039, result.operates_at)",
+        evidence_class: "confirmed_public_link",
+      });
+      const matchedOpPort = matchPort(op.city ?? portName) ?? matchPort(portName);
+      const opPortId = matchedOpPort ? `port:${matchedOpPort.locode}` : `port:${portName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+      addNode({
+        id: opPortId,
+        type: "port",
+        name: matchedOpPort ? `Port of ${matchedOpPort.name} (${matchedOpPort.locode})` : portName,
+        evidence_class: "confirmed_public_link",
+        source: "osuwon-footing by ace (#7039, result.operates_at)",
+        metadata: { as_of: asOfLabel, operator, source_url: op.source_url },
+      });
+      links.push({
+        from: rootId,
+        to: opPortId,
+        relation: `operates a terminal at (${asOfLabel})`,
+        order: 1,
+        evidence_class: "confirmed_public_link",
+        source: "osuwon-footing by ace (#7039, result.operates_at)",
+        source_url: op.source_url,
+        source_date: opAsOf,
+      });
+      terminalContributed++;
+    }
+
+    const totalAceItems = contributed + terminalContributed;
     if (contributed > 0) {
       sources.add("osuwon-footing supplier/customer graph by ace (osuwon-footing.ace-won.workers.dev, #7039)");
       factors.push(
         `Confirmed ${contributed} public organisation-to-organisation link(s) via osuwon-footing (ace, #7039): ${order2Orgs.slice(0, 4).map((o) => `${o.organisation} [effect: ${o.effect}]`).join(", ")}.`,
       );
     }
+    if (terminalContributed > 0) {
+      sources.add("osuwon-footing terminal operations by ace (osuwon-footing.ace-won.workers.dev, #7039, result.operates_at)");
+      factors.push(
+        `Confirmed ${terminalContributed} terminal operation record(s) via osuwon-footing result.operates_at (${terminalOperations.map((t) => `${t.port} [${t.as_of_label}]`).join(", ")}; kept separate from supplier links).`,
+      );
+    }
+    const aceNotes: string[] = [];
+    if (contributed > 0) aceNotes.push("relies_on_it & sells_to_it preserved verbatim with effect='unknown'");
+    if (terminalContributed > 0) aceNotes.push(`operates_at (${terminalContributed} terminal record(s), ${terminalOperations[0]?.as_of_label ?? "as of 2022"}) kept separate from supplier links`);
     partnerIntegrations.push({
       builder: "ace",
       service: "Osuwon Footing (#7039)",
       endpoint: `https://osuwon-footing.ace-won.workers.dev/footing?organisation=${encodeURIComponent(aceOrgQuery!)}&depth=${depth}`,
       status: "live_ok",
       elapsed_ms: aceOut.elapsed,
-      items_contributed: contributed,
-      note: contributed === 0 ? "Target not yet indexed in osuwon-footing's public link list." : "Read directly from result.relies_on_it & result.sells_to_it; source_url, document_date, status, quote, and effect='unknown' preserved verbatim.",
+      items_contributed: totalAceItems,
+      note: totalAceItems === 0 ? "Target not yet indexed in osuwon-footing's public link list." : aceNotes.join("; ") + ".",
     });
   } else if (aceOrgQuery) {
     partnerIntegrations.push({
@@ -1475,6 +1558,7 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
       order_2_dependent_organisations: order2Orgs,
       order_3_industries_and_regions: order3Industries,
     },
+    terminal_operations: terminalOperations,
     horizons,
     historical_precedent: profile?.precedent
       ? {
