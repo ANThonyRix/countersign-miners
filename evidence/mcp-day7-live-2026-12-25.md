@@ -18,3 +18,12 @@
 - **Epoch:** `271` (`rail: escrow`, `settlement: epoch`, `amount_uusdc: 10000`)
 - **`receipt_hash`:** `0xc896ad839d1fc771b2104a2d26db37c8aa030ab560d5e10456751821bb4f585c`
 - **`signal_hash`:** `0xd3ce23e3c6230b609b444122b2b88c1a2c0df21c75f9f33c3181addf53c9884d`
+
+## Reciprocal Third-Party Verification (External Builder Paid Call to Countersign)
+
+### 2. `countersign-maritime` (`#6596`, called by Go Hard Sensei / [Knock-on](https://34-153-169-35.sslip.io/)) — `SHIPMENT_DELAY_RISK_GENERAL`
+- **Caller:** Go Hard Sensei (author of `#6893 sensei-contract-triggers`, `#7040 sensei-disruption-cost`, and **Knock-on**; explicitly approved citing his test and Knock-on in our repo and submission).
+- **Query:** `Cold-chain container shipment from Singapore (SGSIN) to Port of Melbourne (AUMEL) and Port Botany Sydney (AUSYD) for Woolworths Group, tight 48h delivery window`
+- **Result returned through Telegraph:** `risk_level = "severe"`, `delay_probability = 0.78` (`78%`), estimated wait `36h` at Sydney / Port Botany (`AUSYD`), `8h` at Melbourne (`AUMEL`), `3h` at Singapore (`SGSIN`) — corroborated independently by Go Hard Sensei against live Sydney strong-wind and hazardous-surf conditions on `2026-12-25`.
+- **Third-Party `receipt_hash`:** `0xb0650bccf53de5517ae852357fa9def948fe33209308f1c94837eaa4022c3776`
+
