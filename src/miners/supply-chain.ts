@@ -75,6 +75,7 @@ export interface SupplyChainPropagationResult {
     bilateral_links_source: string;
     port_telemetry_source: string;
     grid_exposure_source: string;
+    replay_timeline_source?: string;
   };
   corporate_identity: {
     legal_name: string | null;
@@ -167,6 +168,32 @@ export interface SupplyChainPropagationResult {
     confirmed_facts: string;
     source_url: string;
     note: string;
+  } | null;
+  replay_timeline: {
+    provider: string;
+    source_url: string;
+    about: string;
+    cutoff_as_of: string | null;
+    total_events_in_feed: number;
+    shown_events: number;
+    filtered_post_cutoff_events: number;
+    events: Array<{
+      date: string;
+      day: number;
+      who: string;
+      case_relation: "woolworths_incident" | "separate_dec_2026_incident";
+      what: string;
+      quote: string | null;
+      source_name: string;
+      source_url: string;
+    }>;
+    latest_shelves: {
+      date: string;
+      day: number;
+      states: Record<string, number>;
+      source_name: string;
+      source_url: string;
+    } | null;
   } | null;
   contractual_exposure: {
     provider: string;
@@ -346,6 +373,24 @@ interface SenseiDisruptionCostResponse {
   missing?: string[];
   assumptions?: string[];
   simulated?: boolean;
+}
+
+export interface KnockOnIncidentFeed {
+  about?: string;
+  events?: Array<{
+    day: number;
+    case: number;
+    who: string;
+    what: string;
+    quote?: string | null;
+    source: string;
+  }>;
+  shelves?: Array<{
+    day: number;
+    source: string;
+    states: Record<string, number>;
+  }>;
+  sources?: Record<string, { name?: string; url?: string }>;
 }
 
 interface SupplyChainProfile {
@@ -676,6 +721,109 @@ function riskToProbability(risk: "low" | "moderate" | "high" | "severe"): number
   return 0.18;
 }
 
+export interface ReplayAemoWindowResult {
+  eligible: boolean;
+  intervalStartIso?: string;
+  cutoffIso?: string;
+  reason?: string;
+}
+
+/**
+ * Computes a leak-free historical 3-hour AEMO NEM window ending at `as_of`
+ * (interval_start = as_of - 3h, window_hours = 3), respecting AEMO's ~13-month archive horizon.
+ * Guidance provided directly by Chrysolite494 (author of AEMO Grid Exposure).
+ */
+export function computeReplayAemoWindow(asOfRaw: string | null, nowMs: number = Date.now()): ReplayAemoWindowResult {
+  if (!asOfRaw) return { eligible: false, reason: "Replay cutoff (as_of) not provided." };
+  const trimmed = asOfRaw.trim();
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? `${trimmed}T00:00:00Z` : trimmed;
+  const parsedMs = Date.parse(normalized);
+  if (Number.isNaN(parsedMs)) {
+    return { eligible: false, reason: `Could not parse as_of "${trimmed}" as an ISO date/timestamp.` };
+  }
+  const thirteenMonthsMs = 395 * 24 * 3600 * 1000;
+  if (nowMs - parsedMs > thirteenMonthsMs) {
+    return {
+      eligible: false,
+      reason: `AEMO keeps ~13 months of 5-minute NEM price history; as_of ${trimmed} is outside the archive window.`,
+    };
+  }
+  if (parsedMs > nowMs + 60_000) {
+    return {
+      eligible: false,
+      reason: `as_of ${trimmed} is in the future; historical AEMO Replay requires a past UTC timestamp.`,
+    };
+  }
+  const intervalStartMs = parsedMs - 3 * 3600 * 1000;
+  return {
+    eligible: true,
+    intervalStartIso: new Date(intervalStartMs).toISOString().replace(/\.\d{3}Z$/, "Z"),
+    cutoffIso: new Date(parsedMs).toISOString().replace(/\.\d{3}Z$/, "Z"),
+  };
+}
+
+/**
+ * Filters Go Hard Sensei's Knock-on `incident.json` timeline strictly to events on or before `as_of`
+ * so Replay mode has zero look-ahead leakage while preserving primary ASX/public statement URLs.
+ */
+export function filterKnockOnTimeline(
+  feed: KnockOnIncidentFeed,
+  asOfRaw: string | null,
+): NonNullable<SupplyChainPropagationResult["replay_timeline"]> {
+  const sourcesMap = feed.sources ?? {};
+  const cutoffDate = asOfRaw ? asOfRaw.trim().slice(0, 10) : null;
+  const rawEvents = feed.events ?? [];
+
+  const allNormalized = rawEvents
+    .map((ev) => {
+      const date = `2026-12-${String(ev.day).padStart(2, "0")}`;
+      const src = sourcesMap[ev.source];
+      return {
+        date,
+        day: ev.day,
+        who: ev.who,
+        case_relation: (ev.case === 1 ? "woolworths_incident" : "separate_dec_2026_incident") as
+          | "woolworths_incident"
+          | "separate_dec_2026_incident",
+        what: ev.what,
+        quote: ev.quote ?? null,
+        source_name: src?.name ?? ev.source,
+        source_url: src?.url ?? "https://34-153-169-35.sslip.io/",
+      };
+    })
+    .sort((a, b) => a.day - b.day);
+
+  const visibleEvents = cutoffDate ? allNormalized.filter((e) => e.date <= cutoffDate) : allNormalized;
+  const filteredCount = allNormalized.length - visibleEvents.length;
+
+  const visibleShelves = (feed.shelves ?? [])
+    .map((s) => {
+      const date = `2026-12-${String(s.day).padStart(2, "0")}`;
+      const src = sourcesMap[s.source];
+      return {
+        date,
+        day: s.day,
+        states: s.states,
+        source_name: src?.name ?? s.source,
+        source_url: src?.url ?? "https://34-153-169-35.sslip.io/",
+      };
+    })
+    .filter((s) => (!cutoffDate ? true : s.date <= cutoffDate))
+    .sort((a, b) => a.day - b.day);
+
+  return {
+    provider: "Go Hard Sensei / Knock-on (https://34-153-169-35.sslip.io/)",
+    source_url: "https://34-153-169-35.sslip.io/incident.json",
+    about: feed.about ?? "The December 2026 Woolworths Group cyber incident, day by day, from public statements.",
+    cutoff_as_of: asOfRaw,
+    total_events_in_feed: allNormalized.length,
+    shown_events: visibleEvents.length,
+    filtered_post_cutoff_events: filteredCount,
+    events: visibleEvents,
+    latest_shelves: visibleShelves.length > 0 ? visibleShelves[visibleShelves.length - 1] : null,
+  };
+}
+
 export async function propagateSupplyChainDisruption(query: SupplyChainQuery): Promise<SupplyChainPropagationResult> {
   const checkedAt = new Date().toISOString();
   const { target, duration } = extractTargetAndDuration(query.target, query.duration);
@@ -819,32 +967,51 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
   const uniqueNemZones = nemZonesToCheck.slice(0, 2);
 
   const tAemo = Date.now();
-  const aemoPromise =
-    mode !== "replay" && uniqueNemZones.length > 0
-      ? Promise.all(
-          uniqueNemZones.map(async (zone) => {
-            const url = `https://telegraph-provider.vercel.app/api/aemo-exposure?node_or_zone=${encodeURIComponent(zone)}&interval_start=latest&window_hours=3`;
-            const res = await fetchJson<ChrysoliteAemoResponse>(url, { timeoutMs: 9_000, cacheTtlMs: 5 * 60_000 });
-            return res.ok && res.data?.exposure ? { zone, data: res.data } : null;
-          }),
-        ).then((arr) => ({
-          items: arr.filter((x): x is { zone: string; data: ChrysoliteAemoResponse } => Boolean(x)),
-          elapsed: Date.now() - tAemo,
-        }))
-      : Promise.resolve({ items: [] as Array<{ zone: string; data: ChrysoliteAemoResponse }>, elapsed: 0 });
+  const replayAemoWindow = mode === "replay" ? computeReplayAemoWindow(asOf) : null;
+  const shouldQueryAemo =
+    uniqueNemZones.length > 0 && (mode !== "replay" || Boolean(replayAemoWindow?.eligible));
+  const aemoIntervalStart = mode === "replay" ? (replayAemoWindow?.intervalStartIso ?? "latest") : "latest";
+  const aemoTimeoutMs = mode === "replay" ? 20_000 : 9_000;
+
+  const aemoPromise = shouldQueryAemo
+    ? Promise.all(
+        uniqueNemZones.map(async (zone) => {
+          const url = `https://telegraph-provider.vercel.app/api/aemo-exposure?node_or_zone=${encodeURIComponent(zone)}&interval_start=${encodeURIComponent(aemoIntervalStart)}&window_hours=3`;
+          const res = await fetchJson<ChrysoliteAemoResponse>(url, {
+            timeoutMs: aemoTimeoutMs,
+            cacheTtlMs: mode === "replay" ? 30 * 60_000 : 5 * 60_000,
+          });
+          return res.ok && res.data?.exposure ? { zone, data: res.data } : null;
+        }),
+      ).then((arr) => ({
+        items: arr.filter((x): x is { zone: string; data: ChrysoliteAemoResponse } => Boolean(x)),
+        elapsed: Date.now() - tAemo,
+      }))
+    : Promise.resolve({ items: [] as Array<{ zone: string; data: ChrysoliteAemoResponse }>, elapsed: 0 });
+
+  // Fetch Go Hard Sensei's open Knock-on incident.json timeline in Replay mode for Australian targets
+  const tKnockOn = Date.now();
+  const shouldQueryKnockOn = mode === "replay" && !isLikelyRouteOrCargo;
+  const knockOnPromise = shouldQueryKnockOn
+    ? fetchJson<KnockOnIncidentFeed>("https://34-153-169-35.sslip.io/incident.json", {
+        timeoutMs: 8_000,
+        cacheTtlMs: 10 * 60_000,
+      }).then((res) => ({ res, elapsed: Date.now() - tKnockOn }))
+    : Promise.resolve(null);
 
   // Also run baseline shipment delay model when input looks like a free-text shipment/route
   const baseDelayPromise = !profile
     ? assessShipmentDelayRisk(target).catch(() => null)
     : Promise.resolve(null);
 
-  const [aceOut, maritimeOut, regOut, senseiOut, senseiCostOut, aemoOut, baseDelay] = await Promise.all([
+  const [aceOut, maritimeOut, regOut, senseiOut, senseiCostOut, aemoOut, knockOnOut, baseDelay] = await Promise.all([
     acePromise,
     maritimePromise,
     registryPromise,
     senseiPromise,
     senseiCostPromise,
     aemoPromise,
+    knockOnPromise,
     baseDelayPromise,
   ]);
 
@@ -1348,25 +1515,28 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
   if (gridExposure.length > 0) {
     sources.add("Chrysolite494 / AEMO Grid Exposure (telegraph-provider.vercel.app/api/aemo-exposure)");
     factors.push(
-      `State-level AEMO NEM electricity spot context via Chrysolite494 / AEMO Grid Exposure (price shock only — not a blackout and not company-specific): ${gridExposure.map((g) => `${g.region} avg A$${g.window_average_aud_mwh ?? "n/a"}/MWh (normal A$${g.normal_aud_mwh ?? "n/a"})`).join("; ")}.`,
+      `State-level AEMO NEM electricity spot context via Chrysolite494 / AEMO Grid Exposure (${mode === "replay" ? `historical 3h Replay window ending ${replayAemoWindow?.cutoffIso ?? asOf}` : "latest 3h window"}; price shock only — not a blackout and not company-specific): ${gridExposure.map((g) => `${g.region} avg A$${g.window_average_aud_mwh ?? "n/a"}/MWh (normal A$${g.normal_aud_mwh ?? "n/a"})`).join("; ")}.`,
     );
     partnerIntegrations.push({
       builder: "Chrysolite494",
       service: "Chrysolite494 / AEMO Grid Exposure",
-      endpoint: `https://telegraph-provider.vercel.app/api/aemo-exposure?node_or_zone=${uniqueNemZones[0]}&interval_start=latest&window_hours=3`,
+      endpoint: `https://telegraph-provider.vercel.app/api/aemo-exposure?node_or_zone=${uniqueNemZones[0]}&interval_start=${encodeURIComponent(aemoIntervalStart)}&window_hours=3`,
       status: "live_ok",
       elapsed_ms: aemoOut.elapsed,
       items_contributed: gridExposure.length,
-      note: "Latest 3h settled AEMO NEM window + native grid->industry map nodes; state/industry level only (supply_lost: null; grid->company context link added by Countersign).",
+      note:
+        mode === "replay"
+          ? `Historical Replay 3h window ending ${replayAemoWindow?.cutoffIso ?? asOf} (interval_start = as_of - 3h; baseline uses prior days only — zero post-cutoff leakage; supply_lost: null).`
+          : "Latest 3h settled AEMO NEM window + native grid->industry map nodes; state/industry level only (supply_lost: null; grid->company context link added by Countersign).",
     });
-  } else if (mode === "replay" && uniqueNemZones.length > 0) {
+  } else if (mode === "replay" && uniqueNemZones.length > 0 && !replayAemoWindow?.eligible) {
     partnerIntegrations.push({
       builder: "Chrysolite494",
       service: "Chrysolite494 / AEMO Grid Exposure",
       endpoint: "https://telegraph-provider.vercel.app/api/aemo-exposure",
       status: "skipped",
       items_contributed: 0,
-      note: "Latest live AEMO NEM spot window excluded in Replay mode to prevent post-as_of leakage.",
+      note: replayAemoWindow?.reason ?? "AEMO historical window unavailable for this Replay cutoff.",
     });
   } else if (uniqueNemZones.length > 0) {
     partnerIntegrations.push({
@@ -1376,8 +1546,42 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
       status: "unavailable",
       elapsed_ms: aemoOut.elapsed,
       items_contributed: 0,
-      note: "AEMO Grid Exposure endpoint did not return data for the latest window.",
+      note:
+        mode === "replay"
+          ? `Historical AEMO Replay query (interval_start=${aemoIntervalStart}) did not return data within ${Math.round(aemoTimeoutMs / 1000)}s.`
+          : "AEMO Grid Exposure endpoint did not return data for the latest window.",
     });
+  }
+
+  // Process Go Hard Sensei / Knock-on open incident.json timeline in Replay mode (strict as_of cutoff)
+  let replayTimeline: SupplyChainPropagationResult["replay_timeline"] = null;
+  if (knockOnOut) {
+    if (knockOnOut.res.ok && knockOnOut.res.data?.events) {
+      replayTimeline = filterKnockOnTimeline(knockOnOut.res.data, asOf);
+      sources.add("Go Hard Sensei / Knock-on December 2026 Incident Timeline (34-153-169-35.sslip.io/incident.json)");
+      factors.push(
+        `Replay incident timeline via Go Hard Sensei / Knock-on (as_of ${asOf ?? "unbounded"}): ${replayTimeline.shown_events} public-statement event(s) visible (${replayTimeline.filtered_post_cutoff_events} post-cutoff event(s) hidden to guarantee zero look-ahead).`,
+      );
+      partnerIntegrations.push({
+        builder: "Go Hard Sensei",
+        service: "Knock-on Replay Timeline (incident.json)",
+        endpoint: "https://34-153-169-35.sslip.io/incident.json",
+        status: "live_ok",
+        elapsed_ms: knockOnOut.elapsed,
+        items_contributed: replayTimeline.shown_events,
+        note: `Strict as_of cutoff applied: ${replayTimeline.shown_events} of ${replayTimeline.total_events_in_feed} sourced events shown (${replayTimeline.filtered_post_cutoff_events} post-cutoff hidden).`,
+      });
+    } else {
+      partnerIntegrations.push({
+        builder: "Go Hard Sensei",
+        service: "Knock-on Replay Timeline (incident.json)",
+        endpoint: "https://34-153-169-35.sslip.io/incident.json",
+        status: "unavailable",
+        elapsed_ms: knockOnOut.elapsed,
+        items_contributed: 0,
+        note: knockOnOut.res.error ?? "Knock-on incident.json did not respond within timeout.",
+      });
+    }
   }
 
   // Order 3: Cross-industry propagation nodes & links
@@ -1556,7 +1760,13 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
       delay_probability_and_scenario_source: "Countersign deterministic scenario model + live Open-Meteo port weather (evidence_class: scenario_projection / live_telemetry). Not derived from or endorsed by osuwon-footing.",
       bilateral_links_source: "osuwon-footing by ace (#7039, https://osuwon-footing.ace-won.workers.dev) — confirmed public supplier/customer links only, with verbatim source_url, document_date, quote, and effect preserved as 'unknown'.",
       port_telemetry_source: "Countersign Maritime (#6596) + Open-Meteo Marine — regional gateway port conditions only; company/supplier port routing is marked unverified_not_in_source unless explicitly sourced.",
-      grid_exposure_source: "Chrysolite494 / AEMO Grid Exposure (https://telegraph-provider.vercel.app/api/aemo-exposure) — state-and-industry AEMO 5-minute NEM spot-price shock vs 14-day baseline (supply_lost & outage_hours stay null; price spike is not a blackout or an actual bill). Visual link to the target company's operating state is Countersign regional context, not a company-level claim from Chrysolite494.",
+      grid_exposure_source: "Chrysolite494 / AEMO Grid Exposure (https://telegraph-provider.vercel.app/api/aemo-exposure) — state-and-industry AEMO 5-minute NEM spot-price shock vs 14-day baseline (supports historical Replay via interval_start = as_of - 3h, window_hours = 3; supply_lost & outage_hours stay null). Visual link to the target company's operating state is Countersign regional context, not a company-level claim from Chrysolite494.",
+      ...(replayTimeline
+        ? {
+            replay_timeline_source:
+              "Go Hard Sensei / Knock-on (https://34-153-169-35.sslip.io/incident.json) — public-statement December 2026 incident timeline with primary ASX/company notice URLs, filtered strictly to date <= as_of (zero look-ahead).",
+          }
+        : {}),
     },
     corporate_identity: corporateIdentity,
     ports_assessed: assessedPorts,
@@ -1574,6 +1784,7 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
           note: "Confirmed historical precedent provided strictly for reference — not an assertion of an active incident.",
         }
       : null,
+    replay_timeline: replayTimeline,
     contractual_exposure: contractualExposure,
     map: { nodes, links },
     partner_integrations: partnerIntegrations,

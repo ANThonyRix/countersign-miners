@@ -225,10 +225,12 @@ function renderGridTable(data) {
   $("grid-count").textContent = `${zones.length} zone${zones.length === 1 ? "" : "s"}`;
   const tbody = $("grid-tbody");
   if (!zones.length) {
+    const aemoPartner = (data.partner_integrations ?? []).find((p) => p.builder === "Chrysolite494");
     const msg =
-      data.mode === "replay"
-        ? "Current rolling AEMO NEM spot window excluded in Replay mode to prevent post-as_of leakage."
-        : "No NEM electricity zones mapped or returned for this target.";
+      aemoPartner?.note ||
+      (data.mode === "replay"
+        ? "Historical AEMO NEM window was skipped or unavailable for this Replay cutoff."
+        : "No NEM electricity zones mapped or returned for this target.");
     tbody.innerHTML = `<tr><td colspan="6" class="muted">${escapeHtml(msg)}</td></tr>`;
     return;
   }
@@ -265,6 +267,60 @@ function renderGridTable(data) {
     .join("");
 }
 
+function renderReplayTimeline(data) {
+  const tl = data.replay_timeline;
+  const panel = $("replay-timeline-panel");
+  if (!tl) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  $("replay-shown-pill").textContent = `${tl.shown_events} shown`;
+  $("replay-hidden-pill").textContent = `${tl.filtered_post_cutoff_events} post-cutoff hidden`;
+  $("replay-timeline-sub").textContent =
+    `${tl.about} Strict as_of cutoff (${tl.cutoff_as_of || "unbounded"}): ${tl.shown_events} of ${tl.total_events_in_feed} public-statement events visible; ${tl.filtered_post_cutoff_events} later events hidden to prevent look-ahead.`;
+
+  const shelvesBar = $("replay-shelves-bar");
+  if (tl.latest_shelves && tl.latest_shelves.states) {
+    const labels = { 2: "major gaps", 1: "some gaps", 0: "normal" };
+    const chips = Object.entries(tl.latest_shelves.states)
+      .map(([st, lvl]) => `<span class="shelf-chip lvl-${escapeHtml(lvl)}">${escapeHtml(st)} · ${escapeHtml(labels[lvl] ?? String(lvl))}</span>`)
+      .join("");
+    shelvesBar.innerHTML =
+      `<span>Latest reported shelf impact &le; cutoff (<span class="mono">${escapeHtml(tl.latest_shelves.date)}</span>):</span>` +
+      chips +
+      `<a href="${escapeHtml(tl.latest_shelves.source_url)}" target="_blank" rel="noopener">${escapeHtml(tl.latest_shelves.source_name)}</a>`;
+    shelvesBar.hidden = false;
+  } else {
+    shelvesBar.hidden = true;
+    shelvesBar.innerHTML = "";
+  }
+
+  const tbody = $("replay-timeline-tbody");
+  if (!tl.events.length) {
+    tbody.innerHTML = `<tr><td colspan="5" class="muted">Zero events on or before ${escapeHtml(tl.cutoff_as_of || "cutoff")} (${escapeHtml(tl.filtered_post_cutoff_events)} post-cutoff events excluded — zero look-ahead verified).</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = tl.events
+    .map((ev) => {
+      const isWow = ev.case_relation === "woolworths_incident";
+      const scopePill = isWow
+        ? `<span class="pill pill-err">Woolworths case</span>`
+        : `<span class="pill pill-neutral">Separate Dec 2026</span>`;
+      const quoteHtml = ev.quote ? `<span class="quote-snippet">“${escapeHtml(ev.quote)}”</span>` : "";
+      return `
+        <tr>
+          <td class="mono">${escapeHtml(ev.date)}</td>
+          <td><strong>${escapeHtml(ev.who)}</strong></td>
+          <td>${scopePill}</td>
+          <td>${escapeHtml(ev.what)}${quoteHtml}</td>
+          <td><a href="${escapeHtml(ev.source_url)}" target="_blank" rel="noopener">${escapeHtml(ev.source_name)}</a></td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
 function renderAttributionAndUnknowns(data) {
   const attr = data.attribution_separation ?? {};
   const labels = {
@@ -272,6 +328,7 @@ function renderAttributionAndUnknowns(data) {
     bilateral_links_source: "Confirmed bilateral links (osuwon-footing #7039)",
     port_telemetry_source: "Regional port telemetry (Countersign Maritime #6596)",
     grid_exposure_source: "Regional electricity grid exposure (Chrysolite494 / AEMO Grid Exposure)",
+    replay_timeline_source: "Incident Replay timeline (Go Hard Sensei · Knock-on incident.json)",
   };
   $("attribution-dl").innerHTML = Object.entries(attr)
     .map(([k, v]) => `<dt>${escapeHtml(labels[k] || k)}</dt><dd>${escapeHtml(v)}</dd>`)
@@ -721,6 +778,7 @@ async function runPropagation(ev) {
     syncHorizonTabs();
     renderPartners(data);
     renderPrecedentAndContract(data);
+    renderReplayTimeline(data);
     renderFootingTable(data);
     renderTerminalsTable(data);
     renderPortsTable(data);
@@ -756,7 +814,20 @@ document.querySelectorAll(".preset-chip").forEach((btn) => {
 });
 
 document.querySelectorAll("[data-mode-val]").forEach((btn) => {
-  btn.addEventListener("click", () => setMode(btn.dataset.modeVal));
+  btn.addEventListener("click", () => {
+    setMode(btn.dataset.modeVal);
+    if (btn.dataset.modeVal === "replay") void runPropagation();
+  });
+});
+
+document.querySelectorAll(".asof-chip").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".asof-chip").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    $("input-asof").value = btn.dataset.asof || "";
+    setMode("replay");
+    void runPropagation();
+  });
 });
 
 document.querySelectorAll("[data-dur-val]").forEach((btn) => {

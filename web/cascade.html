@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Countersign Cascade | Supply-Chain &amp; Logistics Propagation Desk</title>
-  <meta name="description" content="Live cross-builder supply-chain and logistics disruption propagation desk for Telegraph Cascade. Combines osuwon-footing (ace #7039), Countersign Maritime (#6596), Countersign Registry (#6515), and Go Hard Sensei (#6893/#7040) with strict attribution separation and Replay as_of safety.">
+  <meta name="description" content="Live cross-builder supply-chain and logistics disruption propagation desk for Telegraph Cascade. Combines osuwon-footing (ace #7039), Chrysolite494 AEMO Grid Exposure, Go Hard Sensei (#6893/#7040 &amp; Knock-on Replay timeline), Countersign Maritime (#6596), and Countersign Registry (#6515) with strict attribution separation and zero-lookahead Replay as_of cutoffs.">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235ab9fc' stroke-width='2'%3E%3Crect width='24' height='24' rx='4' fill='%230a0d14' stroke='none'/%3E%3Cpath d='M4 7h16M4 12h10M4 17h16' stroke-linecap='square'/%3E%3Ccircle cx='19' cy='12' r='2.2' fill='%235ab9fc' stroke='none'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -40,7 +40,7 @@
       <div class="head-copy">
         <h1 id="page-title">Supply-Chain &amp; Logistics Propagation Desk</h1>
         <p class="lead">
-          Cross-builder disruption intelligence for Australian organisations, gateway ports, and downstream industries. Combines verified bilateral links from <code>osuwon-footing</code> (ace <code>#7039</code>), live Australian port telemetry from Countersign Maritime (<code>#6596</code>), GLEIF LEI ownership from Countersign Registry (<code>#6515</code>), and optional SLA trigger checks from Go Hard Sensei (<code>#6893/#7040</code>) with strict evidence separation and leak-free Replay <code>as_of</code> cutoffs.
+          Cross-builder disruption intelligence for Australian organisations, gateway ports, and downstream industries. Combines verified bilateral links and terminal records from <code>osuwon-footing</code> (ace <code>#7039</code>), live and historical Replay NEM grid data from <code>Chrysolite494</code> (AEMO Grid Exposure), live Australian port telemetry from Countersign Maritime (<code>#6596</code>), GLEIF LEI ownership from Countersign Registry (<code>#6515</code>), and SLA triggers plus the Replay incident timeline from Go Hard Sensei (<code>#6893/#7040</code> &amp; Knock-on) with strict evidence separation and zero-lookahead <code>as_of</code> cutoffs.
         </p>
       </div>
 
@@ -99,7 +99,14 @@
 
         <div class="control-field control-asof" id="asof-wrap" hidden>
           <label for="input-asof">Replay Cutoff (<code>as_of</code> UTC)</label>
-          <input id="input-asof" name="as_of" type="text" value="2025-06-01" placeholder="YYYY-MM-DD">
+          <input id="input-asof" name="as_of" type="text" value="2026-12-15" placeholder="YYYY-MM-DD">
+          <div class="asof-presets" role="group" aria-label="Quick Replay dates">
+            <button type="button" class="asof-chip" data-asof="2026-12-03" title="Before Dec 2026 Woolworths incident (0 events)">Dec 3</button>
+            <button type="button" class="asof-chip" data-asof="2026-12-10" title="Day 10: Woolworths, AusPost, NAB, Endeavour">Dec 10</button>
+            <button type="button" class="asof-chip active" data-asof="2026-12-15" title="Day 15: $180M impact, shelf gaps, Inghams ASX">Dec 15</button>
+            <button type="button" class="asof-chip" data-asof="2026-12-18" title="Day 18: Peak east-coast shelf disruption">Dec 18</button>
+            <button type="button" class="asof-chip" data-asof="2023-11-12" title="Outside AEMO 13m archive &amp; pre-Dec 2026">2023-11-12</button>
+          </div>
         </div>
 
         <div class="control-actions">
@@ -265,6 +272,36 @@
       </div>
     </section>
 
+    <section class="panel" id="replay-timeline-panel" aria-labelledby="replay-timeline-heading" hidden>
+      <div class="panel-head">
+        <div>
+          <h2 id="replay-timeline-heading">Incident Replay Timeline (Go Hard Sensei · <a href="https://34-153-169-35.sslip.io/" target="_blank" rel="noopener">Knock-on</a> <code>incident.json</code>)</h2>
+          <p id="replay-timeline-sub" class="panel-sub">Public-statement December 2026 timeline filtered strictly to <code>date &le; as_of</code> (zero look-ahead). Events tagged <code>Separate Dec 2026</code> are concurrent public incidents kept distinct from the Woolworths cascade.</p>
+        </div>
+        <div class="replay-badges">
+          <span id="replay-shown-pill" class="pill pill-ok mono">0 shown</span>
+          <span id="replay-hidden-pill" class="pill pill-neutral mono">0 post-cutoff hidden</span>
+        </div>
+      </div>
+
+      <div id="replay-shelves-bar" class="shelves-bar" hidden></div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Organisation</th>
+              <th>Scope</th>
+              <th>Public Statement &amp; Verbatim Quote</th>
+              <th>Primary Source</th>
+            </tr>
+          </thead>
+          <tbody id="replay-timeline-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
     <section class="panel" aria-labelledby="footing-heading">
       <div class="panel-head">
         <div>
@@ -348,7 +385,7 @@
       <div class="panel-head">
         <div>
           <h2 id="grid-heading">Regional Electricity Grid Exposure (<code>Chrysolite494 / AEMO Grid Exposure</code>)</h2>
-          <p class="panel-sub">Latest 3h settled 5-minute AEMO NEM state spot price vs 14-day baseline and ANZSIC sector price-shock breakdown. State-and-industry data only (<code>supply_lost: null</code> — price spike is not a blackout or an actual bill; linking to the target's operating state is Countersign regional context).</p>
+          <p id="grid-sub" class="panel-sub">3h settled 5-minute AEMO NEM state spot price vs 14-day baseline and ANZSIC sector price-shock breakdown. In <code>Replay</code> mode, queries the leak-free historical window <code>interval_start = as_of - 3h</code> (within AEMO's ~13-month archive). State-and-industry data only (<code>supply_lost: null</code> — price spike is not a blackout or an actual bill).</p>
         </div>
         <span id="grid-count" class="pill pill-neutral mono">0 zones</span>
       </div>

@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
-import { extractTargetAndDuration } from "../src/miners/supply-chain.ts";
+import {
+  computeReplayAemoWindow,
+  extractTargetAndDuration,
+  filterKnockOnTimeline,
+  type KnockOnIncidentFeed,
+} from "../src/miners/supply-chain.ts";
 import { validateMinerYaml } from "../src/scripts/yaml-hash.ts";
 import { createMinerServer } from "../src/server.ts";
 import { SanctionsScreener } from "../src/miners/sanctions.ts";
@@ -33,6 +38,73 @@ describe("Wave 5: Supply-Chain & Logistics Propagation Engine", () => {
       target: "Woolworths Group 24h outage",
       duration: "30d",
     });
+  });
+
+  it("computes leak-free historical AEMO Replay windows (as_of - 3h) within the 13-month archive", () => {
+    const nowMs = Date.parse("2026-12-25T12:00:00Z");
+
+    const dayOnly = computeReplayAemoWindow("2026-12-15", nowMs);
+    assert.equal(dayOnly.eligible, true);
+    assert.equal(dayOnly.cutoffIso, "2026-12-15T00:00:00Z");
+    assert.equal(dayOnly.intervalStartIso, "2026-12-14T21:00:00Z");
+
+    const exactTs = computeReplayAemoWindow("2026-12-15T06:00:00Z", nowMs);
+    assert.equal(exactTs.eligible, true);
+    assert.equal(exactTs.intervalStartIso, "2026-12-15T03:00:00Z");
+
+    const tooOld = computeReplayAemoWindow("2023-11-12", nowMs);
+    assert.equal(tooOld.eligible, false);
+    assert.match(tooOld.reason ?? "", /13 months/i);
+
+    const future = computeReplayAemoWindow("2027-02-01", nowMs);
+    assert.equal(future.eligible, false);
+
+    const invalid = computeReplayAemoWindow("not-a-date", nowMs);
+    assert.equal(invalid.eligible, false);
+  });
+
+  it("filters Go Hard Sensei Knock-on incident.json strictly by as_of with zero look-ahead", () => {
+    const sampleFeed: KnockOnIncidentFeed = {
+      about: "December 2026 Woolworths incident",
+      events: [
+        { day: 4, case: 1, who: "Woolworths Group", what: "Database accessed", quote: "unauthorised access", source: "w04" },
+        { day: 10, case: 1, who: "Endeavour Group", what: "Systems impacted", quote: null, source: "edv" },
+        { day: 14, case: 0, who: "Bunnings", what: "Separate notice", quote: null, source: "bun" },
+        { day: 15, case: 1, who: "Inghams", what: "ASX notice", quote: "supply impact", source: "ing" },
+        { day: 20, case: 1, who: "Woolworths Group", what: "Recovery update", quote: null, source: "w20" },
+      ],
+      shelves: [
+        { day: 14, source: "w14", states: { QLD: 2, SA: 2, NSW: 1 } },
+        { day: 17, source: "w17", states: { QLD: 2, SA: 2, NSW: 2 } },
+      ],
+      sources: {
+        w04: { name: "Woolworths ASX", url: "https://example.com/w04" },
+        edv: { name: "Endeavour ASX", url: "https://example.com/edv" },
+        bun: { name: "Bunnings ASX", url: "https://example.com/bun" },
+        ing: { name: "Inghams ASX", url: "https://example.com/ing" },
+        w14: { name: "Woolworths 14 Dec", url: "https://example.com/w14" },
+        w17: { name: "Woolworths 17 Dec", url: "https://example.com/w17" },
+        w20: { name: "Woolworths 20 Dec", url: "https://example.com/w20" },
+      },
+    };
+
+    const preIncident = filterKnockOnTimeline(sampleFeed, "2026-12-03");
+    assert.equal(preIncident.shown_events, 0);
+    assert.equal(preIncident.filtered_post_cutoff_events, 5);
+    assert.equal(preIncident.latest_shelves, null);
+
+    const day10 = filterKnockOnTimeline(sampleFeed, "2026-12-10");
+    assert.equal(day10.shown_events, 2);
+    assert.equal(day10.filtered_post_cutoff_events, 3);
+    assert.equal(day10.latest_shelves, null);
+
+    const day15 = filterKnockOnTimeline(sampleFeed, "2026-12-15");
+    assert.equal(day15.shown_events, 4);
+    assert.equal(day15.filtered_post_cutoff_events, 1);
+    assert.equal(day15.events[2].case_relation, "separate_dec_2026_incident");
+    assert.equal(day15.events[3].case_relation, "woolworths_incident");
+    assert.equal(day15.latest_shelves?.day, 14);
+    assert.equal(day15.latest_shelves?.source_url, "https://example.com/w14");
   });
 
   it("validates countersign-supply-chain.yaml with zero schema errors and SHIPMENT_DELAY_RISK_GENERAL", () => {
