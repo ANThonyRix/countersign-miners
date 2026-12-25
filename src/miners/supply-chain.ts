@@ -686,21 +686,23 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
   const profile = matchProfile(target);
   const matchedDirectPort = matchPort(target);
 
-  // Detect standard SHIPMENT_DELAY_RISK_GENERAL free-text freight/route queries (e.g. Telegraph validator
-  // asking about Shanghai -> Rotterdam via Suez, customs hold, typhoon, etc.) vs Cascade org propagation.
-  const looksLikeShipmentRoute =
+  // Use Cascade org-propagation mode ONLY when an Australian enterprise profile matches,
+  // explicit Cascade-only params (as_of / contract_terms) are provided, or a clean company name
+  // yields real osuwon-footing links. Standard SHIPMENT_DELAY_RISK_GENERAL route/cargo queries
+  // (even if a request builder sends mode/duration) must never get Cascade simulation boilerplate.
+  const isLikelyRouteOrCargo =
     !profile &&
-    !query.mode &&
     !query.as_of &&
     !query.contract_terms &&
-    (/\b(shipment|container|vessel|cargo|freight|transit|corridor|customs|teu|bill of lading|rerout|eta|etd|delay|canal|strait|typhoon|hurricane|congestion|from\s+.+\s+to\s+)\b/i.test(
-      target,
-    ) ||
-      target.split(/\s+/).length >= 6);
+    (Boolean(matchedDirectPort) ||
+      /\b(shipment|container|vessel|cargo|freight|transit|corridor|customs|teu|bill of lading|rerout|eta|etd|delay|canal|strait|typhoon|hurricane|storm|congestion|backlog|strike|port|airport|airfreight|dhl|fedex|ups|maersk|msc|cma|hapag|evergreen|cosco|from\s+.+\s+to\s+|via\s+)\b/i.test(
+        target,
+      ) ||
+      target.split(/\s+/).length >= 5);
 
   const canonicalLabel = profile?.canonicalName ?? matchedDirectPort?.name ?? target;
-  const aceOrgQuery = looksLikeShipmentRoute ? null : (profile?.aceQueryName ?? (!matchedDirectPort ? target : null));
-  const registryQuery = looksLikeShipmentRoute ? null : (profile?.registryQuery ?? (!matchedDirectPort ? target : null));
+  const aceOrgQuery = isLikelyRouteOrCargo ? null : (profile?.aceQueryName ?? target);
+  const registryQuery = isLikelyRouteOrCargo ? null : (profile?.registryQuery ?? target);
 
   // Determine ports to check live via Countersign Maritime (#6596)
   const portCodesToCheck: string[] = [];
@@ -1484,7 +1486,13 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
       ? baseDelay.delay_probability
       : Math.min(0.95, Number((riskToProbability(activeHorizon.estimated_delay_risk) + maxPortRiskBoost).toFixed(2)));
 
-  const isStandardShipmentQuery = looksLikeShipmentRoute && Boolean(baseDelay);
+  const hasCascadeContext =
+    Boolean(profile) ||
+    Boolean(query.as_of) ||
+    Boolean(query.contract_terms) ||
+    order2Orgs.length > 0 ||
+    terminalOperations.length > 0;
+  const isStandardShipmentQuery = !hasCascadeContext && Boolean(baseDelay);
 
   if (baseDelay?.factors?.length) {
     for (const f of baseDelay.factors) factors.push(f);
@@ -1539,7 +1547,7 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
     as_of: asOf,
     risk_level: riskLevel,
     delay_probability: delayProbability,
-    factors,
+    factors: isStandardShipmentQuery && baseDelay ? baseDelay.factors : factors,
     summary,
     answer: summary,
     confidence: profile || order2Orgs.length > 0 || assessedPorts.length > 0 ? 0.88 : 0.72,

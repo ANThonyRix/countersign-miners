@@ -31,11 +31,11 @@ endpoints:
     external_path: /api/miners/countersign-supply-chain/propagate
     method: POST
     description: >
-      Propagate a supply-chain, port, logistics, or enterprise operational
-      disruption across dependent organisations and downstream industries over
-      24h, 7d, and 30d horizons. Returns Telegraph SHIPMENT_DELAY_RISK_GENERAL
-      fields plus a Cascade-compatible map (nodes/links), partner integration
-      receipts, historical precedents, and Replay-safe unknowns.
+      Assess deterministic shipment delay risk (low/moderate/high/severe and
+      delay probability 0..1) from live coastal marine weather at referenced
+      ports, corridor chokepoints (Suez/Red Sea, Panama Canal, Hormuz), customs
+      or operational holds, and cross-organisation supply-chain propagation for
+      supported enterprise targets.
     intents:
       - SHIPMENT_DELAY_RISK_GENERAL
     params:
@@ -44,34 +44,8 @@ endpoints:
           - name: shipment
             type: string
             intents: ["*"]
-            description: Target organisation, port, logistics operator, or shipment route description (e.g. Woolworths Group, DP World Australia, Port of Melbourne, Australia Post).
-            example: "Woolworths Group 7d logistics and distribution disruption"
-        optional:
-          - name: organisation
-            type: string
-            intents: ["*"]
-            description: Optional explicit organisation name alias if not passed in shipment.
-            example: "Woolworths Group"
-          - name: duration
-            type: string
-            intents: ["*"]
-            description: Disruption horizon to emphasise ("24h", "7d", or "30d"). Defaults to 7d unless inferred from text.
-            example: "7d"
-          - name: mode
-            type: string
-            intents: ["*"]
-            description: Analysis mode ("detonate", "live", or "replay"). Defaults to detonate.
-            example: "detonate"
-          - name: as_of
-            type: string
-            intents: ["*"]
-            description: Optional ISO-8601 UTC date/timestamp cutoff for leak-free Replay mode.
-            example: "2025-06-01"
-          - name: contract_terms
-            type: string
-            intents: ["*"]
-            description: Optional commercial SLA/contract clause text forwarded live to Go Hard Sensei (#6893/#7040) for contractual credit and termination trigger checks.
-            example: "99.9% uptime SLA, 5% credit per 4h breach capped at 25%, termination after 72h continuous outage."
+            description: Shipment route, origin/destination ports, vessel, corridor, operational status, or target organisation description.
+            example: "Container shipment from Shanghai to Rotterdam via Suez Canal, tight deadline"
 
 semantics:
   signal_mapping:
@@ -88,22 +62,7 @@ input_schema:
   properties:
     shipment:
       type: string
-      description: Target organisation, port, logistics operator, or shipment route description.
-    organisation:
-      type: string
-      description: Optional explicit organisation name alias if not passed in shipment.
-    duration:
-      type: string
-      description: Disruption horizon to emphasise ("24h", "7d", or "30d").
-    mode:
-      type: string
-      description: Analysis mode ("detonate", "live", or "replay").
-    as_of:
-      type: string
-      description: Optional ISO-8601 UTC date/timestamp cutoff for leak-free Replay mode.
-    contract_terms:
-      type: string
-      description: Optional commercial SLA/contract text forwarded live to Go Hard Sensei (#6893/#7040).
+      description: Shipment route, ports, corridor, operational status, or target organisation description.
 
 output_schema:
   type: object
@@ -129,7 +88,7 @@ intent_mapping:
     input:
       shipment:
         from: shipment
-        how: "Target organisation, port, logistics hub, or shipment route context for supply-chain disruption propagation."
+        how: "Shipment description including origin/destination ports, route context, or target organisation."
     output:
       risk_level:
         path: risk_level
