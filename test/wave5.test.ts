@@ -40,16 +40,25 @@ describe("Wave 5: Supply-Chain & Logistics Propagation Engine", () => {
     });
   });
 
-  it("computes leak-free historical AEMO Replay windows (as_of - 3h) within the 13-month archive", () => {
-    const nowMs = Date.parse("2026-12-25T12:00:00Z");
+  it("computes leak-free historical AEMO Replay windows aligned to end-of-day Australia/Sydney for date-only cutoffs", () => {
+    const nowMs = Date.parse("2026-12-25T16:00:00Z");
 
-    const dayOnly = computeReplayAemoWindow("2026-12-15", nowMs);
-    assert.equal(dayOnly.eligible, true);
-    assert.equal(dayOnly.cutoffIso, "2026-12-15T00:00:00Z");
-    assert.equal(dayOnly.intervalStartIso, "2026-12-14T21:00:00Z");
+    // December is AEDT (UTC+11): end of 2026-12-15 in Sydney = 2026-12-15T13:00:00Z
+    const summerDay = computeReplayAemoWindow("2026-12-15", nowMs);
+    assert.equal(summerDay.eligible, true);
+    assert.equal(summerDay.cutoffIso, "2026-12-15T13:00:00Z");
+    assert.equal(summerDay.intervalStartIso, "2026-12-15T10:00:00Z");
 
+    // June is AEST (UTC+10): end of 2026-06-15 in Sydney = 2026-06-15T14:00:00Z
+    const winterDay = computeReplayAemoWindow("2026-06-15", nowMs);
+    assert.equal(winterDay.eligible, true);
+    assert.equal(winterDay.cutoffIso, "2026-06-15T14:00:00Z");
+    assert.equal(winterDay.intervalStartIso, "2026-06-15T11:00:00Z");
+
+    // Explicit UTC timestamps remain exact
     const exactTs = computeReplayAemoWindow("2026-12-15T06:00:00Z", nowMs);
     assert.equal(exactTs.eligible, true);
+    assert.equal(exactTs.cutoffIso, "2026-12-15T06:00:00Z");
     assert.equal(exactTs.intervalStartIso, "2026-12-15T03:00:00Z");
 
     const tooOld = computeReplayAemoWindow("2023-11-12", nowMs);
@@ -105,6 +114,12 @@ describe("Wave 5: Supply-Chain & Logistics Propagation Engine", () => {
     assert.equal(day15.events[3].case_relation, "woolworths_incident");
     assert.equal(day15.latest_shelves?.day, 14);
     assert.equal(day15.latest_shelves?.source_url, "https://example.com/w14");
+
+    // Mid-day UTC timestamp (2026-12-15T00:00:00Z = 11:00 AEDT Sydney) excludes date-only Dec 15 events
+    // so an afternoon statement on Dec 15 cannot leak beside a morning AEMO price window
+    const morningDec15 = filterKnockOnTimeline(sampleFeed, "2026-12-15T00:00:00Z");
+    assert.equal(morningDec15.shown_events, 3);
+    assert.equal(morningDec15.filtered_post_cutoff_events, 2);
   });
 
   it("validates countersign-supply-chain.yaml with zero schema errors and SHIPMENT_DELAY_RISK_GENERAL", () => {

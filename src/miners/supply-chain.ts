@@ -729,16 +729,45 @@ export interface ReplayAemoWindowResult {
 }
 
 /**
+ * Returns the exact UTC epoch ms for the end of a calendar date (next-day 00:00:00)
+ * in Australia/Sydney (handling both AEDT UTC+11 and AEST UTC+10 automatically).
+ */
+export function endOfSydneyDayUtcMs(yyyyMmDd: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(yyyyMmDd.trim());
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const nextUtcMidnight = Date.UTC(year, month - 1, day + 1, 0, 0, 0);
+  // Probe around Sydney midnight (UTC+11) to read the active Australia/Sydney offset (+10 or +11)
+  const probe = new Date(nextUtcMidnight - 11 * 3600 * 1000);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Australia/Sydney",
+    timeZoneName: "shortOffset",
+  }).formatToParts(probe);
+  const tzName = parts.find((p) => p.type === "timeZoneName")?.value ?? "GMT+10";
+  const offMatch = /GMT([+-])(\d{1,2})(?::(\d{2}))?/.exec(tzName);
+  const sign = offMatch?.[1] === "-" ? -1 : 1;
+  const hours = offMatch ? Number(offMatch[2]) : 10;
+  const mins = offMatch?.[3] ? Number(offMatch[3]) : 0;
+  const offsetMs = sign * (hours * 60 + mins) * 60 * 1000;
+  return nextUtcMidnight - offsetMs;
+}
+
+/**
  * Computes a leak-free historical 3-hour AEMO NEM window ending at `as_of`
  * (interval_start = as_of - 3h, window_hours = 3), respecting AEMO's ~13-month archive horizon.
+ * Date-only `YYYY-MM-DD` cutoffs are aligned to the end of that day in Australia/Sydney
+ * (e.g. 2026-12-15 -> 2026-12-15T13:00:00Z, 24:00 AEDT) so they line up with date-stamped
+ * Australian public statements in Knock-on's Replay timeline.
  * Guidance provided directly by Chrysolite494 (author of AEMO Grid Exposure).
  */
 export function computeReplayAemoWindow(asOfRaw: string | null, nowMs: number = Date.now()): ReplayAemoWindowResult {
   if (!asOfRaw) return { eligible: false, reason: "Replay cutoff (as_of) not provided." };
   const trimmed = asOfRaw.trim();
-  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? `${trimmed}T00:00:00Z` : trimmed;
-  const parsedMs = Date.parse(normalized);
-  if (Number.isNaN(parsedMs)) {
+  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(trimmed);
+  const parsedMs = isDateOnly ? endOfSydneyDayUtcMs(trimmed) : Date.parse(trimmed);
+  if (parsedMs === null || Number.isNaN(parsedMs)) {
     return { eligible: false, reason: `Could not parse as_of "${trimmed}" as an ISO date/timestamp.` };
   }
   const thirteenMonthsMs = 395 * 24 * 3600 * 1000;
@@ -751,7 +780,7 @@ export function computeReplayAemoWindow(asOfRaw: string | null, nowMs: number = 
   if (parsedMs > nowMs + 60_000) {
     return {
       eligible: false,
-      reason: `as_of ${trimmed} is in the future; historical AEMO Replay requires a past UTC timestamp.`,
+      reason: `as_of ${trimmed} (${new Date(parsedMs).toISOString().replace(/\.\d{3}Z$/, "Z")} end-of-day Sydney) is in the future; historical AEMO Replay requires a past cutoff.`,
     };
   }
   const intervalStartMs = parsedMs - 3 * 3600 * 1000;
@@ -765,14 +794,30 @@ export function computeReplayAemoWindow(asOfRaw: string | null, nowMs: number = 
 /**
  * Filters Go Hard Sensei's Knock-on `incident.json` timeline strictly to events on or before `as_of`
  * so Replay mode has zero look-ahead leakage while preserving primary ASX/public statement URLs.
+ * Date-only `YYYY-MM-DD` cutoffs map to end-of-day Australia/Sydney (matching the AEMO Replay window).
+ * Full UTC timestamps conservatively include only dates whose Sydney day ended at or before `as_of`.
  */
 export function filterKnockOnTimeline(
   feed: KnockOnIncidentFeed,
   asOfRaw: string | null,
 ): NonNullable<SupplyChainPropagationResult["replay_timeline"]> {
   const sourcesMap = feed.sources ?? {};
-  const cutoffDate = asOfRaw ? asOfRaw.trim().slice(0, 10) : null;
+  const trimmedAsOf = asOfRaw?.trim() || null;
+  const isDateOnly = Boolean(trimmedAsOf && /^\d{4}-\d{2}-\d{2}$/.test(trimmedAsOf));
+  const cutoffMs = trimmedAsOf
+    ? isDateOnly
+      ? endOfSydneyDayUtcMs(trimmedAsOf)
+      : Date.parse(trimmedAsOf)
+    : null;
+  const hasValidCutoff = cutoffMs !== null && !Number.isNaN(cutoffMs);
   const rawEvents = feed.events ?? [];
+
+  const isDateOnOrBeforeCutoff = (yyyyMmDd: string): boolean => {
+    if (!hasValidCutoff || !trimmedAsOf) return true;
+    if (isDateOnly) return yyyyMmDd <= trimmedAsOf;
+    const evEndMs = endOfSydneyDayUtcMs(yyyyMmDd);
+    return evEndMs !== null && evEndMs <= cutoffMs!;
+  };
 
   const allNormalized = rawEvents
     .map((ev) => {
@@ -793,7 +838,7 @@ export function filterKnockOnTimeline(
     })
     .sort((a, b) => a.day - b.day);
 
-  const visibleEvents = cutoffDate ? allNormalized.filter((e) => e.date <= cutoffDate) : allNormalized;
+  const visibleEvents = allNormalized.filter((e) => isDateOnOrBeforeCutoff(e.date));
   const filteredCount = allNormalized.length - visibleEvents.length;
 
   const visibleShelves = (feed.shelves ?? [])
@@ -808,7 +853,7 @@ export function filterKnockOnTimeline(
         source_url: src?.url ?? "https://34-153-169-35.sslip.io/",
       };
     })
-    .filter((s) => (!cutoffDate ? true : s.date <= cutoffDate))
+    .filter((s) => isDateOnOrBeforeCutoff(s.date))
     .sort((a, b) => a.day - b.day);
 
   return {
