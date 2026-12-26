@@ -1780,13 +1780,24 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
       ? `osuwon-footing (ace, #7039): ${order2Orgs.length} confirmed public bilateral org link(s) (all marked effect="unknown"; Footing supplies sourced links only and does not assert delay probabilities or operational impacts)`
       : `osuwon-footing (ace, #7039): temporarily unavailable (${aceIntegration.note ?? "timeout"})`;
 
+  const portBasisClause =
+    mode === "replay"
+      ? `${duration} sector profile only (live port weather excluded in Replay mode)`
+      : assessedPorts.length > 0
+        ? `${duration} sector profile + live Open-Meteo port weather`
+        : `${duration} sector profile`;
+  const maritimeSummaryClause =
+    mode === "replay"
+      ? "Countersign Maritime (#6596): excluded in Replay mode (0 live ports queried to prevent post-as_of leakage)"
+      : `Countersign Maritime (#6596): ${assessedPorts.length} regional AU gateway port(s) checked live (unlinked to individual Footing suppliers)`;
+
   // For standard SHIPMENT_DELAY_RISK_GENERAL route queries, return the crisp, validated maritime delay summary
   // directly (matching #6596 countersign-maritime) rather than Cascade simulation boilerplate.
   const summary =
     isStandardShipmentQuery && baseDelay
       ? baseDelay.summary
-      : `[${modeLabel}] Countersign scenario model (${canonicalLabel}): ${riskLevel.toUpperCase()} delay/cascade risk (${Math.round(delayProbability * 100)}% Countersign model estimate from ${duration} sector profile + live Open-Meteo port weather; Countersign scenario projection, NOT from osuwon-footing: ${activeHorizon.operational_impact}). ` +
-        `Separate evidence inputs — ${footingClause}; Countersign Maritime (#6596): ${assessedPorts.length} regional AU gateway port(s) checked live (unlinked to individual Footing suppliers).`;
+      : `[${modeLabel}] Countersign scenario model (${canonicalLabel}): ${riskLevel.toUpperCase()} delay/cascade risk (${Math.round(delayProbability * 100)}% Countersign model estimate from ${portBasisClause}; Countersign scenario projection, NOT from osuwon-footing: ${activeHorizon.operational_impact}). ` +
+        `Separate evidence inputs — ${footingClause}; ${maritimeSummaryClause}.`;
 
   return {
     target: canonicalLabel,
@@ -1802,9 +1813,15 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
     confidence: profile || order2Orgs.length > 0 || assessedPorts.length > 0 ? 0.88 : 0.72,
     shared_infra_is_causal: false,
     attribution_separation: {
-      delay_probability_and_scenario_source: "Countersign deterministic scenario model + live Open-Meteo port weather (evidence_class: scenario_projection / live_telemetry). Not derived from or endorsed by osuwon-footing.",
+      delay_probability_and_scenario_source:
+        mode === "replay"
+          ? "Countersign deterministic sector model only (evidence_class: scenario_projection; live port weather intentionally excluded in Replay mode to prevent post-as_of leakage). Not derived from or endorsed by osuwon-footing."
+          : "Countersign deterministic scenario model + live Open-Meteo port weather (evidence_class: scenario_projection / live_telemetry). Not derived from or endorsed by osuwon-footing.",
       bilateral_links_source: "osuwon-footing by ace (#7039, https://osuwon-footing.ace-won.workers.dev) — confirmed public supplier/customer links only, with verbatim source_url, document_date, quote, and effect preserved as 'unknown'.",
-      port_telemetry_source: "Countersign Maritime (#6596) + Open-Meteo Marine — regional gateway port conditions only; company/supplier port routing is marked unverified_not_in_source unless explicitly sourced.",
+      port_telemetry_source:
+        mode === "replay"
+          ? "Countersign Maritime (#6596) — intentionally excluded in Replay mode (0 live ports queried) to prevent post-as_of data leakage."
+          : "Countersign Maritime (#6596) + Open-Meteo Marine — regional gateway port conditions only; company/supplier port routing is marked unverified_not_in_source unless explicitly sourced.",
       grid_exposure_source: "Chrysolite494 / AEMO Grid Exposure (https://telegraph-provider.vercel.app/api/aemo-exposure) — state-and-industry AEMO 5-minute NEM spot-price shock vs 14-day baseline (supports historical Replay via interval_start = as_of - 3h, window_hours = 3; supply_lost & outage_hours stay null). Visual link to the target company's operating state is Countersign regional context, not a company-level claim from Chrysolite494.",
       ...(replayTimeline
         ? {
