@@ -1,11 +1,12 @@
-# Telegraph MCP Live Evidence — Day 8 (2026-12-26, Epoch 280)
+# Telegraph MCP Live Evidence — Day 8 (2026-12-26, Epochs 280 & 281 — 15/15 LIVE Miners Covered)
 
 - **Date (UTC):** `2026-12-26` (eighth consecutive distinct UTC day of paid Telegraph MCP usage: Dec 19–26, 2026)
 - **Tool:** Official `@telegraphprotocol/telegraph-protocol-mcp` (`telegraph_ask_miner`, `telegraph_account`)
 - **Anjoman Payer Address:** `0x56c9157c675ecb6c5c263adeb9656bd121002574`
 - **Miner Owner / `feeAddress`:** `0x8b1e102902cc4bbDBb76274569ccf9E0828F1eF7`
+- **Milestone:** **`15/15` Countersign miners are now `LIVE` (`0 pending`, `0 rejected`), and `15/15` LIVE miners are covered by paid cryptographic Telegraph MCP receipts.**
 - **Missions Covered:** Mission 16 (Business & Commerce / Telegraph Cascade Supply-Chain & Maritime), Mission 17 (Healthcare & Life Sciences), Mission 08 (Commodities)
-- **Total Spend (Day 8):** `$0.02` test USDC (`2 × 10,000 uUSDC` in Epoch `280`), cumulative MCP spend `$0.30` across **8 consecutive distinct UTC dates** (`2026-12-19` through `2026-12-26`)
+- **Total Spend (Day 8):** `$0.03` test USDC (`3 × 10,000 uUSDC` across Epochs `280` & `281`), cumulative MCP spend `$0.31` across **8 consecutive distinct UTC dates** (`2026-12-19` through `2026-12-26`)
 
 ## Paid Queries & Cryptographic Receipts
 
@@ -22,3 +23,11 @@
 - **Epoch:** `280` (`rail: escrow`, `settlement: epoch`, `amount_uusdc: 10000`)
 - **`receipt_hash`:** `0xd8efa84a00b5759f10134f32157aa41dea1cebd1c191ec8b5803a43e5d0a9884`
 - **`signal_hash`:** `0xbf4500d85ab2489de814204cc6beddac3af3b24b7c8c3fedaaff13562c8f25e3`
+
+### 3. `countersign-supply-chain` (`#7057`) — `SHIPMENT_DELAY_RISK_GENERAL` (15th & Final LIVE Miner Covered — 4/4 Fields `ok`)
+- **Question:** `Assess 7-day supply chain and logistics disruption propagation risk for Woolworths Group in Australia across linked gateway ports and confirmed public counterparties.`
+- **Result:** `risk_level = "high"`, `delay_probability = 0.74`, combined **14 confirmed public bilateral links from `osuwon-footing` (`ace #7039`)** + **3 live Australian gateway ports (`#6596`)** + **GLEIF LEI (`#6515`)** with strict attribution separation; `4/4` canonical intent fields `ok` (`risk_level`, `delay_probability`, `factors`, `summary`).
+- **Epoch:** `281` (`rail: escrow`, `settlement: epoch`, `amount_uusdc: 10000`)
+- **`receipt_hash`:** `0x3677fbd43ffddad36e08df5709b1ee1a8b910f89ad960156eb9f8f522cf07678`
+- **`signal_hash`:** `0xcad42446ba0de30edcb42ff98e323668df88e76e1eaba8e862c49dc7879d90ab`
+
