@@ -8,8 +8,10 @@ import {
   computeReplayAemoWindow,
   extractTargetAndDuration,
   filterKnockOnTimeline,
+  filterTruvianReactionForReplay,
   normalizeScenario,
   type KnockOnIncidentFeed,
+  type TruvianAsxReactionResponse,
 } from "../src/miners/supply-chain.ts";
 import { validateMinerYaml } from "../src/scripts/yaml-hash.ts";
 import { createMinerServer } from "../src/server.ts";
@@ -128,6 +130,44 @@ describe("Wave 5: Supply-Chain & Logistics Propagation Engine", () => {
     assert.equal(invalidDate.shown_events, 0);
     assert.equal(invalidDate.filtered_post_cutoff_events, 5);
     assert.equal(invalidDate.latest_shelves, null);
+  });
+
+  it("enforces strict zero look-ahead on Truvian #7052 /reaction historical ASX closes in Replay mode", () => {
+    const weekdaySample: TruvianAsxReactionResponse = {
+      ticker: "WOW",
+      company: "WOOLWORTHS GROUP LIMITED",
+      event_date: "2026-12-15",
+      base: { date: "2026-12-14", close: 37.32, traded: true },
+      event_day: { date: "2026-12-15", close: 37.58, traded: true },
+      windows: [
+        {
+          trading_days_after: 0,
+          date: "2026-12-15",
+          close: 37.58,
+          return_pct: 0.7,
+          index_return_pct: -0.31,
+          market_adjusted_pct: 1.01,
+          market_value_change_aud_m: 316.7,
+        },
+      ],
+      sources: [{ name: "CNBC" }, { name: "Yahoo Finance" }],
+    };
+
+    const exact = filterTruvianReactionForReplay(weekdaySample, "2026-12-15", "https://truth.truvian.xyz/intel/asx/reaction");
+    assert.ok(exact);
+    assert.equal(exact.price_aud, 37.58);
+    assert.equal(exact.as_of, "2026-12-15");
+    assert.equal(exact.market_adjusted_pct, 1.01);
+
+    // Weekend/holiday cutoff where event_day rolled forward to Monday Dec 15: MUST NOT leak Monday's close!
+    const weekendRolled = filterTruvianReactionForReplay(weekdaySample, "2026-12-14", "https://truth.truvian.xyz/intel/asx/reaction");
+    assert.ok(weekendRolled);
+    assert.equal(weekendRolled.price_aud, 37.32);
+    assert.equal(weekendRolled.as_of, "2026-12-14");
+    assert.equal(weekendRolled.change_pct, null);
+
+    // Invalid date fails closed
+    assert.equal(filterTruvianReactionForReplay(weekdaySample, "not-a-date", "https://truth.truvian.xyz/intel/asx/reaction"), null);
   });
 
   it("scales scenario probabilities across best-case, baseline, and worst-case deterministically", () => {

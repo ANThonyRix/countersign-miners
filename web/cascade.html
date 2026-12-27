@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Countersign Cascade | Supply-Chain &amp; Logistics Propagation Desk</title>
-  <meta name="description" content="Live cross-builder supply-chain and logistics disruption propagation desk for Telegraph Cascade. Combines osuwon-footing (ace #7039), Chrysolite494 AEMO Grid Exposure, Go Hard Sensei (#6893/#7040 &amp; Knock-on Replay timeline), Countersign Maritime (#6596), and Countersign Registry (#6515) with strict attribution separation and zero-lookahead Replay as_of cutoffs.">
+  <meta name="description" content="Live cross-builder supply-chain and logistics disruption propagation desk for Telegraph Cascade. Combines osuwon-footing (ace #7039), Chrysolite494 (#6895 AEMO NEM &amp; #7066 Storm/Fire Grid Risk), MrNetwork / Truvian (#7052 ASX Share Price), Go Hard Sensei (#6893/#7040 &amp; Knock-on Replay timeline), Countersign Maritime (#6596), and Countersign Registry (#6515) with strict attribution separation and zero-lookahead Replay as_of cutoffs.">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235ab9fc' stroke-width='2'%3E%3Crect width='24' height='24' rx='4' fill='%230a0d14' stroke='none'/%3E%3Cpath d='M4 7h16M4 12h10M4 17h16' stroke-linecap='square'/%3E%3Ccircle cx='19' cy='12' r='2.2' fill='%235ab9fc' stroke='none'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -40,7 +40,7 @@
       <div class="head-copy">
         <h1 id="page-title">Supply-Chain &amp; Logistics Propagation Desk</h1>
         <p class="lead">
-          Cross-builder disruption intelligence for Australian organisations, gateway ports, and downstream industries. Combines verified bilateral links and terminal records from <code>osuwon-footing</code> (ace <code>#7039</code>), live and historical Replay NEM grid data from <code>Chrysolite494</code> (AEMO Grid Exposure), live Australian port telemetry from Countersign Maritime (<code>#6596</code>), GLEIF LEI ownership from Countersign Registry (<code>#6515</code>), and SLA triggers plus the Replay incident timeline from Go Hard Sensei (<code>#6893/#7040</code> &amp; Knock-on) with strict evidence separation and zero-lookahead <code>as_of</code> cutoffs.
+          Cross-builder disruption intelligence for Australian organisations, gateway ports, and downstream industries. Combines verified bilateral links and terminal records from <code>osuwon-footing</code> (ace <code>#7039</code>), live and historical Replay NEM grid + physical storm/bushfire power-asset proximity from <code>Chrysolite494</code> (<code>#6895</code> &amp; <code>#7066</code>), live/Replay ASX equity reaction from <code>MrNetwork / Truvian</code> (<code>#7052</code>), Australian port telemetry from Countersign Maritime (<code>#6596</code>), GLEIF LEI ownership from Countersign Registry (<code>#6515</code>), and SLA triggers plus the Replay incident timeline from Go Hard Sensei (<code>#6893/#7040</code> &amp; Knock-on) with strict evidence separation and zero-lookahead <code>as_of</code> cutoffs.
         </p>
       </div>
 
@@ -290,6 +290,18 @@
           <p id="footprint-gaps" class="source-line muted"></p>
         </section>
 
+        <section class="panel" id="market-panel" aria-labelledby="market-heading" hidden>
+          <div class="panel-head">
+            <div>
+              <h2 id="market-heading">Follow the Money — ASX Market Context (MrNetwork / Truvian <code>#7052</code>)</h2>
+              <p id="market-sub" class="panel-sub"></p>
+            </div>
+            <span id="market-badge" class="pill pill-neutral mono">—</span>
+          </div>
+          <p id="market-summary" class="impact-text"></p>
+          <p id="market-disclaimer" class="source-line muted"></p>
+        </section>
+
         <section class="panel" id="precedent-panel" aria-labelledby="precedent-heading" hidden>
           <div class="panel-head">
             <div>
@@ -443,11 +455,12 @@
     <section class="panel" aria-labelledby="grid-heading">
       <div class="panel-head">
         <div>
-          <h2 id="grid-heading">Regional Electricity Grid Exposure (<code>Chrysolite494 / AEMO Grid Exposure</code>)</h2>
-          <p id="grid-sub" class="panel-sub">3h settled 5-minute AEMO NEM state spot price vs 14-day baseline and ANZSIC sector price-shock breakdown. In <code>Replay</code> mode, queries the leak-free historical window <code>interval_start = as_of - 3h</code> (within AEMO's ~13-month archive). State-and-industry data only (<code>supply_lost: null</code> — price spike is not a blackout or an actual bill).</p>
+          <h2 id="grid-heading">Regional Electricity Grid &amp; Physical Hazard Exposure (<code>Chrysolite494 #6895 &amp; #7066</code>)</h2>
+          <p id="grid-sub" class="panel-sub">3h settled 5-minute AEMO NEM state spot price vs 14-day baseline and ANZSIC sector price-shock breakdown (<code>#6895</code> / <code>/api/aemo-exposure</code>), plus live-only 48h storm &amp; NSW RFS bushfire proximity to power assets (<code>#7066</code>, excluded in Replay). State-and-industry / distance context only (<code>supply_lost: null</code>, <code>damage_asserted: false</code>).</p>
         </div>
         <span id="grid-count" class="pill pill-neutral mono">0 zones</span>
       </div>
+      <div id="hazard-strip" class="shelves-bar" hidden></div>
       <div class="table-wrap">
         <table class="data-table">
           <thead>

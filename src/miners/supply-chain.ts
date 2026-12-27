@@ -130,6 +130,8 @@ export interface SupplyChainPropagationResult {
     bilateral_links_source: string;
     port_telemetry_source: string;
     grid_exposure_source: string;
+    hazard_grid_risk_source?: string;
+    market_reaction_source?: string;
     replay_timeline_source?: string;
   };
   corporate_identity: {
@@ -175,6 +177,54 @@ export interface SupplyChainPropagationResult {
     outage_note: string;
     source: string;
   }>;
+  hazard_grid_risk: {
+    provider: string;
+    location: string;
+    window: string;
+    risk_level: string;
+    risk_score: number;
+    peak_gust_kmh: number | null;
+    precipitation_mm: number | null;
+    nearby_fires_count: number;
+    statewide_incidents: number | null;
+    closest_fire: {
+      name: string;
+      status: string;
+      alert_level: string;
+      size: string | null;
+      council_area: string | null;
+      distance_km: number | null;
+      nearest_power_asset: {
+        kind: string;
+        name: string;
+        voltage_kv: number | null;
+        distance_km: number | null;
+      } | null;
+      url: string | null;
+    } | null;
+    damage_asserted: false;
+    note: string;
+    reason: string;
+    endpoint: string;
+  } | null;
+  market_reaction: {
+    provider: string;
+    mode: "live_quote" | "historical_close";
+    ticker: string;
+    company: string | null;
+    currency: string;
+    price_aud: number;
+    previous_close_aud: number | null;
+    change_pct: number | null;
+    index_change_pct: number | null;
+    market_adjusted_pct: number | null;
+    market_value_change_aud_m: number | null;
+    as_of: string | null;
+    market_status: string | null;
+    sources: string;
+    disclaimer: string;
+    endpoint: string;
+  } | null;
   propagation_orders: {
     order_1_direct: string[];
     order_2_dependent_organisations: Array<{
@@ -399,6 +449,80 @@ interface ChrysoliteAemoResponse {
   };
 }
 
+interface ChrysoliteStormGridResponse {
+  location?: string;
+  risk_score?: number;
+  risk_level?: string;
+  peak_gust_kmh?: number;
+  precipitation_mm?: number;
+  window?: string;
+  nearby_fires?: {
+    checked?: boolean;
+    radius_km?: number;
+    count?: number;
+    statewide_incidents?: number;
+    list?: Array<{
+      name?: string;
+      alert_level?: string;
+      status?: string;
+      size?: string;
+      council_area?: string;
+      distance_km?: number;
+      url?: string;
+      nearest_power_assets?: Array<{
+        kind?: string;
+        name?: string;
+        voltage_kv?: number;
+        distance_km?: number;
+      }>;
+    }>;
+  };
+  reason?: string;
+  checked_at?: string;
+}
+
+interface TruvianAsxPriceResponse {
+  ticker?: string;
+  asx_code?: string;
+  company?: string | null;
+  price_aud?: number;
+  previous_close_aud?: number | null;
+  day_change_pct?: number | null;
+  currency?: string;
+  market_status?: string;
+  market_status_note?: string;
+  as_of?: string | null;
+  source?: string;
+  answer?: string;
+}
+
+export interface TruvianAsxReactionResponse {
+  ticker?: string;
+  company?: string | null;
+  event_date?: string;
+  base?: {
+    date?: string;
+    close?: number;
+    traded?: boolean;
+  };
+  event_day?: {
+    date?: string;
+    close?: number;
+    traded?: boolean;
+  };
+  windows?: Array<{
+    trading_days_after?: number;
+    date?: string;
+    close?: number;
+    return_pct?: number;
+    index_return_pct?: number;
+    market_adjusted_pct?: number;
+    market_value_change_aud_m?: number;
+  }>;
+  sources?: Array<{ name?: string; url?: string }>;
+  answer?: string;
+}
+
 interface SenseiContractResponse {
   verdict?: string;
   summary?: string;
@@ -454,6 +578,7 @@ interface SupplyChainProfile {
   aliases: string[];
   aceQueryName: string | null;
   registryQuery: string | null;
+  asxTicker?: string | null;
   linkedPorts: string[];
   regions: string[];
   order1Services: string[];
@@ -479,6 +604,7 @@ const AU_SUPPLY_CHAIN_PROFILES: SupplyChainProfile[] = [
     aliases: ["woolworths", "woolworths group", "wow.ax", "woolies", "primary connect", "big w"],
     aceQueryName: "Woolworths Group",
     registryQuery: "Woolworths Group",
+    asxTicker: "WOW",
     linkedPorts: ["AUMEL", "AUSYD", "AUBNE"],
     regions: ["NSW", "VIC", "QLD", "WA", "SA", "National AU"],
     order1Services: [
@@ -650,6 +776,7 @@ const AU_SUPPLY_CHAIN_PROFILES: SupplyChainProfile[] = [
     aliases: ["bunnings", "bunnings group", "wesfarmers", "bunnings.com.au", "wes.ax"],
     aceQueryName: "Bunnings",
     registryQuery: "Wesfarmers",
+    asxTicker: "WES",
     linkedPorts: ["AUMEL", "AUSYD", "AUFRE"],
     regions: ["VIC", "NSW", "QLD", "WA", "SA", "National AU"],
     order1Services: [
@@ -694,6 +821,7 @@ const AU_SUPPLY_CHAIN_PROFILES: SupplyChainProfile[] = [
     aliases: ["nab", "national australia bank", "nab.com.au", "nab.ax"],
     aceQueryName: "National Australia Bank",
     registryQuery: "National Australia Bank",
+    asxTicker: "NAB",
     linkedPorts: ["AUMEL", "AUSYD"],
     regions: ["VIC", "NSW", "National AU"],
     order1Services: [
@@ -951,6 +1079,77 @@ export function filterKnockOnTimeline(
   };
 }
 
+/**
+ * Normalizes a Truvian ASX /reaction response for Replay mode with strict zero look-ahead.
+ * If the requested Replay date falls on a weekend/holiday, Truvian's /reaction rolls event_day
+ * forward to the next trading day; when event_day.date > cutoffDate, we fall back to `base`
+ * (the last close strictly before cutoffDate) so no post-cutoff market close ever leaks.
+ */
+export function filterTruvianReactionForReplay(
+  data: TruvianAsxReactionResponse,
+  asOfRaw: string | null,
+  endpoint: string,
+): SupplyChainPropagationResult["market_reaction"] {
+  const cutoffMatch = asOfRaw ? /^(\d{4}-\d{2}-\d{2})/.exec(asOfRaw.trim()) : null;
+  if (!cutoffMatch) return null;
+  const cutoffDate = cutoffMatch[1];
+
+  const ticker = data.ticker ?? "ASX";
+  const sourceNames = (data.sources ?? []).map((s) => s.name).filter(Boolean).join("; ") || "CNBC; Yahoo Finance";
+  const disclaimer =
+    "A price move around a date shows what the market did, not why: other news on the same days can move it too.";
+
+  const eventDate = data.event_day?.date;
+  const eventClose = data.event_day?.close;
+  if (eventDate && eventDate <= cutoffDate && typeof eventClose === "number") {
+    const w0 = (data.windows ?? []).find((w) => w.trading_days_after === 0 && (!w.date || w.date <= cutoffDate));
+    return {
+      provider: "MrNetwork / Truvian ASX Share Price (#7052)",
+      mode: "historical_close",
+      ticker,
+      company: data.company ?? null,
+      currency: "AUD",
+      price_aud: eventClose,
+      previous_close_aud: typeof data.base?.close === "number" ? data.base.close : null,
+      change_pct: typeof w0?.return_pct === "number" ? w0.return_pct : null,
+      index_change_pct: typeof w0?.index_return_pct === "number" ? w0.index_return_pct : null,
+      market_adjusted_pct: typeof w0?.market_adjusted_pct === "number" ? w0.market_adjusted_pct : null,
+      market_value_change_aud_m: typeof w0?.market_value_change_aud_m === "number" ? w0.market_value_change_aud_m : null,
+      as_of: eventDate,
+      market_status: `historical_close (${eventDate})`,
+      sources: sourceNames,
+      disclaimer,
+      endpoint,
+    };
+  }
+
+  // Fail-closed against weekend/holiday forward roll: only expose `base` if strictly <= cutoffDate
+  const baseDate = data.base?.date;
+  const baseClose = data.base?.close;
+  if (baseDate && baseDate <= cutoffDate && typeof baseClose === "number") {
+    return {
+      provider: "MrNetwork / Truvian ASX Share Price (#7052)",
+      mode: "historical_close",
+      ticker,
+      company: data.company ?? null,
+      currency: "AUD",
+      price_aud: baseClose,
+      previous_close_aud: null,
+      change_pct: null,
+      index_change_pct: null,
+      market_adjusted_pct: null,
+      market_value_change_aud_m: null,
+      as_of: baseDate,
+      market_status: `last_prior_close (${baseDate}, non-trading cutoff ${cutoffDate})`,
+      sources: sourceNames,
+      disclaimer,
+      endpoint,
+    };
+  }
+
+  return null;
+}
+
 export async function propagateSupplyChainDisruption(query: SupplyChainQuery): Promise<SupplyChainPropagationResult> {
   const checkedAt = new Date().toISOString();
   const { target, duration } = extractTargetAndDuration(query.target, query.duration);
@@ -1129,12 +1328,58 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
       }).then((res) => ({ res, elapsed: Date.now() - tKnockOn }))
     : Promise.resolve(null);
 
+  // Fetch Chrysolite494 (#7066 chrysolite-storm-fire-grid /api/storm-grid) — STRICTLY LIVE/DETONATE ONLY (forecast + live NSW RFS fires; NEVER in Replay!)
+  const NEM_TO_CITY: Record<string, string> = {
+    NSW1: "Sydney, NSW",
+    VIC1: "Melbourne, VIC",
+    QLD1: "Brisbane, QLD",
+    SA1: "Adelaide, SA",
+    TAS1: "Hobart, TAS",
+  };
+  const hazardLocation =
+    uniqueNemZones.includes("NSW1")
+      ? "Sydney, NSW"
+      : uniqueNemZones.length > 0
+        ? (NEM_TO_CITY[uniqueNemZones[0]] ?? null)
+        : null;
+  const tHazard = Date.now();
+  const hazardUrl = hazardLocation
+    ? `https://telegraph-provider.vercel.app/api/storm-grid?location=${encodeURIComponent(hazardLocation)}&window_hours=48`
+    : null;
+  const hazardPromise =
+    mode !== "replay" && hazardUrl
+      ? fetchJson<ChrysoliteStormGridResponse>(hazardUrl, {
+          timeoutMs: 9_000,
+          cacheTtlMs: 5 * 60_000,
+        }).then((res) => ({ res, url: hazardUrl, location: hazardLocation!, elapsed: Date.now() - tHazard }))
+      : Promise.resolve(null);
+
+  // Fetch MrNetwork / Truvian (#7052 truvian-asx-price) — Live /price in Live/Detonate; leak-free /reaction in Replay (no future windows)
+  const asxTicker = profile?.asxTicker ?? null;
+  const tAsx = Date.now();
+  const asxCutoffDate = mode === "replay" && asOf ? (/^(\d{4}-\d{2}-\d{2})/.exec(asOf)?.[1] ?? null) : null;
+  const asxPromise = asxTicker
+    ? mode === "replay"
+      ? asxCutoffDate
+        ? (async () => {
+            const url = `https://truth.truvian.xyz/intel/asx/reaction?ticker=${encodeURIComponent(asxTicker)}&date=${encodeURIComponent(asxCutoffDate)}`;
+            const res = await fetchJson<TruvianAsxReactionResponse>(url, { timeoutMs: 9_000, cacheTtlMs: 30 * 60_000 });
+            return { kind: "reaction" as const, res, url, ticker: asxTicker, elapsed: Date.now() - tAsx };
+          })()
+        : Promise.resolve(null)
+      : (async () => {
+          const url = `https://truth.truvian.xyz/intel/asx/price?ticker=${encodeURIComponent(asxTicker)}`;
+          const res = await fetchJson<TruvianAsxPriceResponse>(url, { timeoutMs: 8_000, cacheTtlMs: 5 * 60_000 });
+          return { kind: "price" as const, res, url, ticker: asxTicker, elapsed: Date.now() - tAsx };
+        })()
+    : Promise.resolve(null);
+
   // Also run baseline shipment delay model when input looks like a free-text shipment/route
   const baseDelayPromise = !profile
     ? assessShipmentDelayRisk(target).catch(() => null)
     : Promise.resolve(null);
 
-  const [aceOut, maritimeOut, regOut, senseiOut, senseiCostOut, aemoOut, knockOnOut, baseDelay] = await Promise.all([
+  const [aceOut, maritimeOut, regOut, senseiOut, senseiCostOut, aemoOut, knockOnOut, hazardOut, asxOut, baseDelay] = await Promise.all([
     acePromise,
     maritimePromise,
     registryPromise,
@@ -1142,6 +1387,8 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
     senseiCostPromise,
     aemoPromise,
     knockOnPromise,
+    hazardPromise,
+    asxPromise,
     baseDelayPromise,
   ]);
 
@@ -1687,6 +1934,174 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
     });
   }
 
+  // Process Chrysolite494 (#7066 chrysolite-storm-fire-grid) — forecast + live NSW RFS fire-to-power-asset proximity (LIVE/DETONATE ONLY)
+  let hazardGridRisk: SupplyChainPropagationResult["hazard_grid_risk"] = null;
+  if (mode === "replay" && hazardLocation) {
+    partnerIntegrations.push({
+      builder: "Chrysolite494",
+      service: "Storm, Fire & Power Grid Risk (#7066)",
+      endpoint: "https://telegraph-provider.vercel.app/api/storm-grid",
+      status: "skipped",
+      items_contributed: 0,
+      note: "Excluded in Replay mode (forecast-only + live NSW RFS fire feed — per Chrysolite494 guidance, prevents post-as_of leakage).",
+    });
+  } else if (hazardOut) {
+    if (hazardOut.res.ok && hazardOut.res.data && typeof hazardOut.res.data.risk_score === "number") {
+      const h = hazardOut.res.data;
+      const riskScore = hazardOut.res.data.risk_score;
+      const firstFire = h.nearby_fires?.list?.[0];
+      const firstAsset = firstFire?.nearest_power_assets?.[0];
+      const hz: NonNullable<SupplyChainPropagationResult["hazard_grid_risk"]> = {
+        provider: "Chrysolite494 / Storm, Fire and Power Grid Risk (#7066)",
+        location: h.location ?? hazardOut.location,
+        window: h.window ?? "48 h forecast",
+        risk_level: h.risk_level ?? "LOW",
+        risk_score: riskScore,
+        peak_gust_kmh: typeof h.peak_gust_kmh === "number" ? h.peak_gust_kmh : null,
+        precipitation_mm: typeof h.precipitation_mm === "number" ? h.precipitation_mm : null,
+        nearby_fires_count: Number(h.nearby_fires?.count ?? 0),
+        statewide_incidents: typeof h.nearby_fires?.statewide_incidents === "number" ? h.nearby_fires.statewide_incidents : null,
+        closest_fire: firstFire
+          ? {
+              name: firstFire.name ?? "Unnamed NSW RFS incident",
+              status: firstFire.status ?? "Unknown",
+              alert_level: firstFire.alert_level ?? "Not Applicable",
+              size: firstFire.size ?? null,
+              council_area: firstFire.council_area ?? null,
+              distance_km: typeof firstFire.distance_km === "number" ? firstFire.distance_km : null,
+              nearest_power_asset: firstAsset
+                ? {
+                    kind: firstAsset.kind ?? "power asset",
+                    name: firstAsset.name ?? "Unnamed asset",
+                    voltage_kv: typeof firstAsset.voltage_kv === "number" ? firstAsset.voltage_kv : null,
+                    distance_km: typeof firstAsset.distance_km === "number" ? firstAsset.distance_km : null,
+                  }
+                : null,
+              url: firstFire.url ?? null,
+            }
+          : null,
+        damage_asserted: false,
+        note: "Near does not mean damaged — reports forecast storm risk and mapped fire distance to high-voltage power assets only, never asserts damage or supply loss.",
+        reason: h.reason ?? "",
+        endpoint: hazardOut.url,
+      };
+      hazardGridRisk = hz;
+      sources.add("Chrysolite494 / Storm, Fire and Power Grid Risk (#7066, telegraph-provider.vercel.app/api/storm-grid)");
+      const fireClause = hz.closest_fire
+        ? `; ${hz.nearby_fires_count} NSW RFS fire(s) within 50km (closest: ${hz.closest_fire.name}, ${hz.closest_fire.distance_km ?? "?"}km away${hz.closest_fire.nearest_power_asset ? `, ${hz.closest_fire.nearest_power_asset.distance_km ?? "?"}km from ${hz.closest_fire.nearest_power_asset.name}` : ""}; distance is not damage)`
+        : "";
+      factors.push(
+        `Physical storm & power-asset hazard context via Chrysolite494 (#7066, ${hz.location}, forecast-only): ${hz.risk_level} (${hz.risk_score}), peak gust ${hz.peak_gust_kmh ?? "n/a"} km/h${fireClause}.`,
+      );
+      partnerIntegrations.push({
+        builder: "Chrysolite494",
+        service: "Storm, Fire & Power Grid Risk (#7066)",
+        endpoint: hazardOut.url,
+        status: "live_ok",
+        elapsed_ms: hazardOut.elapsed,
+        items_contributed: 1 + hz.nearby_fires_count,
+        note: `48h forecast (${hz.risk_level}, ${hz.risk_score}) + ${hz.nearby_fires_count} nearby fire(s) checked (damage_asserted: false).`,
+      });
+    } else {
+      partnerIntegrations.push({
+        builder: "Chrysolite494",
+        service: "Storm, Fire & Power Grid Risk (#7066)",
+        endpoint: hazardOut.url,
+        status: "unavailable",
+        elapsed_ms: hazardOut.elapsed,
+        items_contributed: 0,
+        note: hazardOut.res.error ?? "Storm/fire grid hazard endpoint did not respond within timeout.",
+      });
+    }
+  }
+
+  // Process MrNetwork / Truvian (#7052 truvian-asx-price) — Follow the Money ASX equity quote or leak-free Replay close
+  let marketReaction: SupplyChainPropagationResult["market_reaction"] = null;
+  if (asxTicker && mode === "replay" && !asxCutoffDate) {
+    partnerIntegrations.push({
+      builder: "MrNetwork / Truvian",
+      service: "Truvian ASX Share Price (#7052)",
+      endpoint: "https://truth.truvian.xyz/intel/asx/reaction",
+      status: "skipped",
+      items_contributed: 0,
+      note: "Skipped in Replay mode: valid YYYY-MM-DD as_of date required for leak-free historical ASX close.",
+    });
+  } else if (asxOut) {
+    if (asxOut.kind === "price" && asxOut.res.ok && asxOut.res.data && typeof asxOut.res.data.price_aud === "number") {
+      const p = asxOut.res.data;
+      const priceAud = asxOut.res.data.price_aud;
+      const mkt: NonNullable<SupplyChainPropagationResult["market_reaction"]> = {
+        provider: "MrNetwork / Truvian ASX Share Price (#7052)",
+        mode: "live_quote",
+        ticker: p.ticker ?? p.asx_code ?? asxOut.ticker,
+        company: p.company ?? null,
+        currency: p.currency ?? "AUD",
+        price_aud: priceAud,
+        previous_close_aud: typeof p.previous_close_aud === "number" ? p.previous_close_aud : null,
+        change_pct: typeof p.day_change_pct === "number" ? p.day_change_pct : null,
+        index_change_pct: null,
+        market_adjusted_pct: null,
+        market_value_change_aud_m: null,
+        as_of: p.as_of ?? null,
+        market_status: p.market_status_note ?? p.market_status ?? null,
+        sources: p.source ?? "ASX; CNBC; Yahoo Finance; TradingView",
+        disclaimer: "Median of live market data services (ASX, CNBC, Yahoo Finance, TradingView); share price alone does not establish causality.",
+        endpoint: asxOut.url,
+      };
+      marketReaction = mkt;
+      sources.add(`MrNetwork / Truvian ASX Share Price (#7052, ASX:${mkt.ticker})`);
+      factors.push(
+        `Follow-the-Money ASX market context via MrNetwork / Truvian (#7052): ASX:${mkt.ticker} A$${mkt.price_aud.toFixed(2)}${mkt.change_pct !== null ? ` (${mkt.change_pct >= 0 ? "+" : ""}${mkt.change_pct.toFixed(2)}% vs prev close)` : ""}.`,
+      );
+      partnerIntegrations.push({
+        builder: "MrNetwork / Truvian",
+        service: "Truvian ASX Share Price (#7052)",
+        endpoint: asxOut.url,
+        status: "live_ok",
+        elapsed_ms: asxOut.elapsed,
+        items_contributed: 1,
+        note: `ASX:${mkt.ticker} A$${mkt.price_aud.toFixed(2)} (median of ${mkt.sources}).`,
+      });
+    } else if (asxOut.kind === "reaction" && asxOut.res.ok && asxOut.res.data) {
+      marketReaction = filterTruvianReactionForReplay(asxOut.res.data, asOf, asxOut.url);
+      if (marketReaction) {
+        sources.add(`MrNetwork / Truvian ASX Share Price (#7052 /reaction, ASX:${marketReaction.ticker})`);
+        factors.push(
+          `Historical Replay ASX close via MrNetwork / Truvian (#7052, as_of ${marketReaction.as_of}): ASX:${marketReaction.ticker} A$${marketReaction.price_aud.toFixed(2)}${marketReaction.change_pct !== null ? ` (${marketReaction.change_pct >= 0 ? "+" : ""}${marketReaction.change_pct.toFixed(2)}% vs prev close, market-adjusted ${marketReaction.market_adjusted_pct !== null ? `${marketReaction.market_adjusted_pct >= 0 ? "+" : ""}${marketReaction.market_adjusted_pct.toFixed(2)}%` : "n/a"})` : ""} — shows what the market did, not why.`,
+        );
+        partnerIntegrations.push({
+          builder: "MrNetwork / Truvian",
+          service: "Truvian ASX Share Price (#7052 · Replay /reaction)",
+          endpoint: asxOut.url,
+          status: "live_ok",
+          elapsed_ms: asxOut.elapsed,
+          items_contributed: 1,
+          note: `Leak-free historical close on ${marketReaction.as_of} (strict <= as_of guard; future windows omitted).`,
+        });
+      } else {
+        partnerIntegrations.push({
+          builder: "MrNetwork / Truvian",
+          service: "Truvian ASX Share Price (#7052 · Replay /reaction)",
+          endpoint: asxOut.url,
+          status: "skipped",
+          elapsed_ms: asxOut.elapsed,
+          items_contributed: 0,
+          note: "No historical ASX close on or before as_of cutoff (zero look-ahead enforced).",
+        });
+      }
+    } else {
+      partnerIntegrations.push({
+        builder: "MrNetwork / Truvian",
+        service: "Truvian ASX Share Price (#7052)",
+        endpoint: asxOut.url,
+        status: "unavailable",
+        elapsed_ms: asxOut.elapsed,
+        items_contributed: 0,
+        note: asxOut.res.error ?? "Truvian ASX endpoint did not respond or date is outside history window.",
+      });
+    }
+  }
+
   // Process Go Hard Sensei / Knock-on open incident.json timeline in Replay mode (strict as_of cutoff)
   let replayTimeline: SupplyChainPropagationResult["replay_timeline"] = null;
   if (knockOnOut) {
@@ -1903,6 +2318,14 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
           source: "Chrysolite494 / AEMO Grid Exposure",
         });
       }
+      if (hazardGridRisk && hazardGridRisk.location.toUpperCase().includes(footprintState === "NSW" ? "NEW SOUTH WALES" : footprintState)) {
+        paths.push({
+          layer: "electricity_grid",
+          evidence_class: "live_telemetry",
+          summary: `48h storm/fire grid check (${hazardGridRisk.location}): ${hazardGridRisk.risk_level} (${hazardGridRisk.risk_score}), ${hazardGridRisk.nearby_fires_count} nearby fire(s) within 50km (damage_asserted: false).`,
+          source: "Chrysolite494 / Storm, Fire and Power Grid Risk (#7066)",
+        });
+      }
       const shelfLevel = replayTimeline?.latest_shelves?.states?.[footprintState];
       if (typeof shelfLevel === "number" && shelfLevel > 0) {
         hasDirect = true;
@@ -2065,6 +2488,42 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
         verify_url: "https://devnode.telegraphprotocol.com/engine/v1/signal/0xb317dc739d2f1596ffd845298aefbf23d3ce79a6288af427cf68647c93d81771",
         note: "Woolworths Group shared infrastructure (Akamai, Fastly, Google Cloud) via live DNS/HTTP",
       },
+      {
+        miner_id: 6895,
+        slug: "chrysolite-aemo-nem-price",
+        builder: "Chrysolite494",
+        intent: "GRID_POWER_PRICE_GENERAL",
+        epoch_id: 290,
+        verified_utc: "2026-12-27",
+        receipt_hash: "0x993b9eae7f8b41cd2e0a36f30bc5d57060de0b5546c7b9d9af07918cab86da3b",
+        signal_hash: "0x9d776c11966914e447999f018b1c07aa8eba922474ea38540d3e82a39aa30c23",
+        verify_url: "https://devnode.telegraphprotocol.com/engine/v1/signal/0x9d776c11966914e447999f018b1c07aa8eba922474ea38540d3e82a39aa30c23",
+        note: "5/5 canonical fields ok · Official AEMO NSW1 5-min dispatch price (101.96 AUD/MWh = 66.44 USD/MWh)",
+      },
+      {
+        miner_id: 7066,
+        slug: "chrysolite-storm-fire-grid",
+        builder: "Chrysolite494",
+        intent: "STORM_ALERT_GENERAL",
+        epoch_id: 290,
+        verified_utc: "2026-12-27",
+        receipt_hash: "0x4cc02bceda93b7962a1156a8dc2c56f19257252eb2f90c81df3e41249be8cda1",
+        signal_hash: "0x07dcc960801a96002fe9265688a33331d3b932e8805317e3aec34e8ec0d6237e",
+        verify_url: "https://devnode.telegraphprotocol.com/engine/v1/signal/0x07dcc960801a96002fe9265688a33331d3b932e8805317e3aec34e8ec0d6237e",
+        note: "6/6 canonical fields ok · Sydney 48h storm risk (LOW 0.185) + 1 NSW RFS fire within 50km (live-only, excluded in Replay)",
+      },
+      {
+        miner_id: 7052,
+        slug: "truvian-asx-price",
+        builder: "MrNetwork / Truvian",
+        intent: "STOCK_PRICE_ASX_EQUITY",
+        epoch_id: 290,
+        verified_utc: "2026-12-27",
+        receipt_hash: "0x4f558176cfde265131dd8594828e05e9a4e1d657767b2e9b37343ded0d3121ff",
+        signal_hash: "0x1dea7f60e9ed724c788e2baebf2d13937933548536a1650d7cf692a133d6c631",
+        verify_url: "https://devnode.telegraphprotocol.com/engine/v1/signal/0x1dea7f60e9ed724c788e2baebf2d13937933548536a1650d7cf692a133d6c631",
+        note: "1/1 canonical field ok · ASX:WOW A$36.60 (4-feed median: ASX, CNBC, Yahoo Finance, TradingView)",
+      },
     ],
   };
 
@@ -2153,7 +2612,21 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
         mode === "replay"
           ? "Countersign Maritime (#6596) — intentionally excluded in Replay mode (0 live ports queried) to prevent post-as_of data leakage."
           : "Countersign Maritime (#6596) + Open-Meteo Marine — regional gateway port conditions only; company/supplier port routing is marked unverified_not_in_source unless explicitly sourced.",
-      grid_exposure_source: "Chrysolite494 / AEMO Grid Exposure (https://telegraph-provider.vercel.app/api/aemo-exposure) — state-and-industry AEMO 5-minute NEM spot-price shock vs 14-day baseline (supports historical Replay via interval_start = as_of - 3h, window_hours = 3; supply_lost & outage_hours stay null). Visual link to the target company's operating state is Countersign regional context, not a company-level claim from Chrysolite494.",
+      grid_exposure_source: "Chrysolite494 / AEMO Grid Exposure (https://telegraph-provider.vercel.app/api/aemo-exposure, paired with LIVE Telegraph miner #6895 chrysolite-aemo-nem-price) — state-and-industry AEMO 5-minute NEM spot-price shock vs 14-day baseline (supports historical Replay via interval_start = as_of - 3h, window_hours = 3; supply_lost & outage_hours stay null). Visual link to the target company's operating state is Countersign regional context, not a company-level claim from Chrysolite494.",
+      ...(hazardGridRisk || mode === "replay"
+        ? {
+            hazard_grid_risk_source:
+              mode === "replay"
+                ? "Chrysolite494 / Storm, Fire and Power Grid Risk (#7066 chrysolite-storm-fire-grid) — intentionally excluded in Replay mode (forecast-only + live NSW RFS fire feed) to prevent post-as_of leakage."
+                : "Chrysolite494 / Storm, Fire and Power Grid Risk (#7066 chrysolite-storm-fire-grid, https://telegraph-provider.vercel.app/api/storm-grid) — 48h forecast storm risk and mapped NSW RFS fire distance to high-voltage power assets (damage_asserted: false — distance is not damage).",
+          }
+        : {}),
+      ...(marketReaction
+        ? {
+            market_reaction_source:
+              "MrNetwork / Truvian ASX Share Price (#7052 truvian-asx-price, https://truth.truvian.xyz/intel/asx) — 4-source median ASX live quote (/price) or leak-free historical close vs S&P/ASX 200 (/reaction, strict <= as_of). Price movement shows what the market did, not why.",
+          }
+        : {}),
       ...(replayTimeline
         ? {
             replay_timeline_source:
@@ -2164,6 +2637,8 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
     corporate_identity: corporateIdentity,
     ports_assessed: assessedPorts,
     grid_exposure: gridExposure,
+    hazard_grid_risk: hazardGridRisk,
+    market_reaction: marketReaction,
     propagation_orders: {
       order_1_direct: profile?.order1Services ?? (matchedDirectPort ? [`Port terminal operations at ${matchedDirectPort.name} (${matchedDirectPort.locode})`] : [`Direct operational services of ${canonicalLabel}`]),
       order_2_dependent_organisations: order2Orgs,

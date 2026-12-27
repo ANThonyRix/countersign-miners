@@ -1,6 +1,6 @@
 # Countersign Miners & Telegraph Cascade Desk — Telegraph Protocol V2
 
-Fifteen independent, deterministic, primary-source **Telegraph Protocol V2 Miners** (26 canonical intents — **`15/15 ACTIVE/LIVE`**, `58/61` = `95.1%` on graded `devnode` validations) plus the live **5-builder Supply-Chain & Logistics Propagation Desk** built for **Telegraph Hackathon Season II · Part 2** and **Telegraph Cascade**.
+Fifteen independent, deterministic, primary-source **Telegraph Protocol V2 Miners** (26 canonical intents — **`15/15 ACTIVE/LIVE`**, `58/61` = `95.1%` on graded `devnode` validations) plus the live **6-builder Supply-Chain & Logistics Propagation Desk** built for **Telegraph Hackathon Season II · Part 2** and **Telegraph Cascade**.
 
 - **Live Cascade Propagation Desk:** [`https://countersign.ink/cascade.html`](https://countersign.ink/cascade.html)
 - **Live Miners Workbench (15/15 LIVE + 1080p Demo Video):** [`https://countersign.ink/miners.html`](https://countersign.ink/miners.html)
@@ -28,15 +28,16 @@ Each Miner connects authoritative public registries, scientific/biomedical index
 | `#6763` | 4 | `countersign-enrich` | `B2B_IDENTITY_ENRICHMENT_GENERAL` | **3/4** | Wikidata + GLEIF LEI + Wikipedia + live DNS/HTTP shared SaaS & CDN dependency fingerprinting |
 | `#7057` | 5 | `countersign-supply-chain` | `SHIPMENT_DELAY_RISK_GENERAL` | `ACTIVE` | Cross-builder Supply-Chain & Logistics Propagation Engine (`Best/Baseline/Worst`, `Live/Detonate/Replay`, `My Footprint`) |
 
-## Live 5-Builder Telegraph Cascade Integrations ([`cascade.html`](https://countersign.ink/cascade.html))
+## Live 6-Builder Telegraph Cascade Integrations ([`cascade.html`](https://countersign.ink/cascade.html))
 
 - **`ace` (`osuwon-footing` `#7039`):** Consumes live `result.relies_on_it`, `result.sells_to_it` (`effect: "unknown"` preserved verbatim), and `result.operates_at` (`as of 2022`, kept strictly separate from supplier links — populated from 12 CC BY 4.0 Productivity Commission AU port records + 4 GLEIF LEIs we verified together). Verified over Telegraph (`Epoch 287`, `0xc349…e074`).
 - **`Go Hard Sensei` (`#6893`, `#7040`, [Knock-on](https://34-153-169-35.sslip.io/)):** Live `24h / 7d / 30d` contractual disruption-cost table (`Epoch 271`, `0xc896…585c`) plus zero-lookahead **Replay** timeline from Knock-on's open `incident.json`. Reciprocal third-party paid call to our `#6596` (`0xb065…3776`) is displayed live on Knock-on with credit to Countersign.
-- **`Chrysolite494` (`AEMO Grid Exposure`):** Live and historical Replay 3-hour NEM state spot-price windows (`interval_start = as_of - 3h`, `window_hours = 3`, aligned to end-of-day `Australia/Sydney` AEDT/AEST, ~13-month archive guard, `supply_lost: null`).
+- **`Chrysolite494` (`#6895` `chrysolite-aemo-nem-price`, `/api/aemo-exposure`, & `#7066` `chrysolite-storm-fire-grid`):** Live and historical Replay 3-hour NEM state spot-price windows (`interval_start = as_of - 3h`, `window_hours = 3`, aligned to end-of-day `Australia/Sydney` AEDT/AEST, `supply_lost: null`), plus live-only 48h storm and NSW RFS bushfire-to-power-asset proximity (`#7066`, `damage_asserted: false`, strictly excluded in Replay). Both `#6895` (`0x993b…da3b`) and `#7066` (`0x4cc0…cda1`) verified over Telegraph (`Epoch 290`).
+- **`MrNetwork / Truvian` (`#7052` `truvian-asx-price`):** Live 4-feed median ASX quotes (`WOW`, `WES`, `NAB`) in Live/Detonate and strict zero-lookahead historical closes vs S&P/ASX 200 (`/reaction`, `<= as_of`) in Replay. Verified over Telegraph (`Epoch 290`, `0x4f55…21ff`).
 - **`RitaCryptoTips` ([AdversarialEval Cascade](https://adversarialeval.vercel.app/cascade) — *My Footprint*):** Reciprocal `#6596` integration; updated non-Baltic ports to return explicit `vessels_waiting: null` and `wait_hours_basis` per her review.
 - **`Countersign` (`#7057`, `#6596`, `#6515`, `#6763`):** Australian SOCI critical ports, GLEIF parent chains, shared SaaS/CDN fingerprinting, Best/Baseline/Worst scenario controls, and My Footprint state/sector exposure.
 
-## Telegraph MCP Live Evidence (`9 Consecutive UTC Days` · `$0.33` · `15/15` LIVE Miners Covered)
+## Telegraph MCP Live Evidence (`9 Consecutive UTC Days` · `$0.36` · `15/15` LIVE + 4 Partner Builders Covered)
 
 - **Day 1 (2026-12-19, Epoch 227, `$0.03`):** Baseline Mission 16 queries — [`evidence/mcp-mission-16-baseline.md`](evidence/mcp-mission-16-baseline.md)
 - **Day 2 (2026-12-20, Epoch 234, `$0.03`):** `#6594 countersign-fx` + 48/48 admitted Eval Pool — [`evidence/mcp-day2-live-2026-12-20.md`](evidence/mcp-day2-live-2026-12-20.md)
@@ -46,7 +47,7 @@ Each Miner connects authoritative public registries, scientific/biomedical index
 - **Day 6 (2026-12-24, Epochs 263 & 265, `$0.06`):** `#6762`, `#6515` (Woolworths LEI), `#6596` (`SGSIN -> AUMEL`), plus cross-builder calls to Go Hard Sensei `#6893` & `#7040` — [`evidence/mcp-day6-live-2026-12-24.md`](evidence/mcp-day6-live-2026-12-24.md)
 - **Day 7 (2026-12-25, Epoch 271, `$0.01`):** Confirmed `#7040` fix over Telegraph + reciprocal third-party `#6596` receipt from Go Hard Sensei (`0xb065…3776`) — [`evidence/mcp-day7-live-2026-12-25.md`](evidence/mcp-day7-live-2026-12-25.md)
 - **Day 8 (2026-12-26, Epochs 280 & 281, `$0.03`):** `#6596` (`4/4 ok`), `#6632` (`5/5 ok`), and `#7057 countersign-supply-chain` (`4/4 ok`, completing **15/15 LIVE** coverage) — [`evidence/mcp-day8-live-2026-12-26.md`](evidence/mcp-day8-live-2026-12-26.md)
-- **Day 9 (2026-12-27, Epoch 287, `$0.02`):** Direct Telegraph call to `ace`'s `#7039 osuwon-footing` (`14` Woolworths links) + `#6763 countersign-enrich` (`Woolworths Group` Akamai/Fastly/Google Cloud) — [`evidence/mcp-day9-live-2026-12-27.md`](evidence/mcp-day9-live-2026-12-27.md)
+- **Day 9 (2026-12-27, Epochs 287 & 290, `$0.05`):** Cross-builder paid Telegraph calls to `ace` `#7039` (`osuwon-footing`), `Chrysolite494` `#6895` (`chrysolite-aemo-nem-price`, `5/5 ok`) & `#7066` (`chrysolite-storm-fire-grid`, `6/6 ok`), `MrNetwork / Truvian` `#7052` (`truvian-asx-price`, `1/1 ok`), plus `#6763 countersign-enrich` — [`evidence/mcp-day9-live-2026-12-27.md`](evidence/mcp-day9-live-2026-12-27.md)
 
 ## Quickstart & Reproduction
 
@@ -56,7 +57,7 @@ Requires Node.js 20.18+ (tested on Node 22 & Node 24).
 npm install
 npm run typecheck
 npm run yaml:hash          # validates all 15 V2 YAML manifests and prints SHA-256 hashes
-npm test                   # runs all 32 unit + HTTP integration tests
+npm test                   # runs all 33 unit + HTTP integration tests
 npm run sync:sanctions     # downloads official OFAC SDN, OFAC Non-SDN, UK FCDO, UN SC lists
 npm start                  # starts the miner server on http://127.0.0.1:4403
 ```

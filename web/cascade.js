@@ -253,6 +253,30 @@ function renderPortsTable(data) {
 function renderGridTable(data) {
   const zones = data.grid_exposure ?? [];
   $("grid-count").textContent = `${zones.length} zone${zones.length === 1 ? "" : "s"}`;
+
+  const hazardEl = $("hazard-strip");
+  const hz = data.hazard_grid_risk;
+  if (hz) {
+    const fireTxt = hz.closest_fire
+      ? ` · ${hz.nearby_fires_count} NSW RFS fire(s) within 50 km (closest: ${hz.closest_fire.name}, ${hz.closest_fire.distance_km ?? "?"} km${hz.closest_fire.nearest_power_asset ? `, ${hz.closest_fire.nearest_power_asset.distance_km ?? "?"} km to ${hz.closest_fire.nearest_power_asset.name}` : ""})`
+      : ` · ${hz.nearby_fires_count} nearby fire(s)`;
+    hazardEl.innerHTML =
+      `<span><strong>#7066 Storm &amp; Power-Asset Hazard</strong> (${escapeHtml(hz.location)}, 48h forecast):</span>` +
+      `<span class="pill ${riskClass(hz.risk_level)} mono">${escapeHtml(hz.risk_level)} (${escapeHtml(hz.risk_score)})</span>` +
+      `<span class="mono">Gust ${escapeHtml(hz.peak_gust_kmh ?? "—")} km/h${escapeHtml(fireTxt)}</span>` +
+      `<span class="muted">damage_asserted: false</span>`;
+    hazardEl.hidden = false;
+  } else if (data.mode === "replay") {
+    hazardEl.innerHTML =
+      `<span><strong>#7066 Storm &amp; Power-Asset Hazard:</strong></span>` +
+      `<span class="pill pill-neutral">Skipped in Replay</span>` +
+      `<span class="muted">Forecast-only + live NSW RFS fire feed excluded to guarantee zero look-ahead (per Chrysolite494).</span>`;
+    hazardEl.hidden = false;
+  } else {
+    hazardEl.hidden = true;
+    hazardEl.innerHTML = "";
+  }
+
   const tbody = $("grid-tbody");
   if (!zones.length) {
     const aemoPartner = (data.partner_integrations ?? []).find((p) => p.builder === "Chrysolite494");
@@ -357,7 +381,9 @@ function renderAttributionAndUnknowns(data) {
     delay_probability_and_scenario_source: "Delay probability & scenario projection",
     bilateral_links_source: "Confirmed bilateral links (osuwon-footing #7039)",
     port_telemetry_source: "Regional port telemetry (Countersign Maritime #6596)",
-    grid_exposure_source: "Regional electricity grid exposure (Chrysolite494 / AEMO Grid Exposure)",
+    grid_exposure_source: "Regional electricity grid exposure (Chrysolite494 #6895 / AEMO Grid Exposure)",
+    hazard_grid_risk_source: "Storm, fire & power-asset proximity (Chrysolite494 #7066)",
+    market_reaction_source: "ASX share price & reaction context (MrNetwork / Truvian #7052)",
     replay_timeline_source: "Incident Replay timeline (Go Hard Sensei · Knock-on incident.json)",
   };
   $("attribution-dl").innerHTML = Object.entries(attr)
@@ -399,6 +425,29 @@ function renderFootprintAndProvenance(data) {
     $("footprint-gaps").textContent = (fp.unverified_gaps ?? []).join(" ");
   } else {
     fpPanel.hidden = true;
+  }
+
+  const mkt = data.market_reaction;
+  const mktPanel = $("market-panel");
+  if (mkt) {
+    mktPanel.hidden = false;
+    const chg = mkt.change_pct !== null ? `${mkt.change_pct >= 0 ? "+" : ""}${Number(mkt.change_pct).toFixed(2)}%` : "—";
+    const badge = $("market-badge");
+    badge.textContent = `ASX:${mkt.ticker} A$${Number(mkt.price_aud).toFixed(2)} (${chg})`;
+    badge.className = `pill ${mkt.change_pct !== null && mkt.change_pct < -2 ? "pill-err" : mkt.change_pct !== null && mkt.change_pct > 0 ? "pill-ok" : "pill-neutral"} mono`;
+    $("market-sub").textContent =
+      mkt.mode === "historical_close"
+        ? `Replay historical close on ${mkt.as_of} (${mkt.market_status || "strict <= as_of"}) · ${mkt.sources}`
+        : `Live 4-feed median (${mkt.sources}) · ${mkt.market_status || ""}`;
+    const adjParts = [];
+    if (mkt.previous_close_aud !== null) adjParts.push(`Previous close A$${Number(mkt.previous_close_aud).toFixed(2)}`);
+    if (mkt.index_change_pct !== null) adjParts.push(`S&P/ASX 200 ${mkt.index_change_pct >= 0 ? "+" : ""}${Number(mkt.index_change_pct).toFixed(2)}%`);
+    if (mkt.market_adjusted_pct !== null) adjParts.push(`Market-adjusted ${mkt.market_adjusted_pct >= 0 ? "+" : ""}${Number(mkt.market_adjusted_pct).toFixed(2)}%`);
+    if (mkt.market_value_change_aud_m !== null) adjParts.push(`Est. value delta ${mkt.market_value_change_aud_m >= 0 ? "+" : "-"}A$${Math.abs(Number(mkt.market_value_change_aud_m)).toFixed(1)}M`);
+    $("market-summary").textContent = `${mkt.company || mkt.ticker}: A$${Number(mkt.price_aud).toFixed(2)}${adjParts.length ? ` · ${adjParts.join(" · ")}` : ""}.`;
+    $("market-disclaimer").textContent = mkt.disclaimer;
+  } else {
+    mktPanel.hidden = true;
   }
 
   const prov = data.telegraph_provenance;
