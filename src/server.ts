@@ -528,16 +528,22 @@ export function createMinerServer(screener = SanctionsScreener.fromFile(SANCTION
         }
         const durationRaw = paramStr(url, body, "duration", "horizon");
         const modeRaw = paramStr(url, body, "mode");
+        const scenarioRaw = paramStr(url, body, "scenario", "case");
         const asOf = paramStr(url, body, "as_of", "before");
         const contractTerms = paramStr(url, body, "contract_terms", "contract");
         const depthRaw = paramStr(url, body, "depth");
+        const footprintState = paramStr(url, body, "footprint_state", "state");
+        const footprintSector = paramStr(url, body, "footprint_sector", "sector");
         const result = await propagateSupplyChainDisruption({
           target,
           duration: (durationRaw as "24h" | "7d" | "30d") || undefined,
           mode: (modeRaw as "live" | "detonate" | "replay") || undefined,
+          scenario: (scenarioRaw as "best" | "baseline" | "worst") || undefined,
           as_of: asOf || undefined,
           contract_terms: contractTerms || undefined,
           depth: depthRaw ? Number(depthRaw) : undefined,
+          footprint_state: footprintState || undefined,
+          footprint_sector: footprintSector || undefined,
         });
         return sendJson(res, 200, result);
       }

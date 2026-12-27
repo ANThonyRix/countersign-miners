@@ -4,9 +4,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 import {
+  applyScenarioProbability,
   computeReplayAemoWindow,
   extractTargetAndDuration,
   filterKnockOnTimeline,
+  normalizeScenario,
   type KnockOnIncidentFeed,
 } from "../src/miners/supply-chain.ts";
 import { validateMinerYaml } from "../src/scripts/yaml-hash.ts";
@@ -120,6 +122,27 @@ describe("Wave 5: Supply-Chain & Logistics Propagation Engine", () => {
     const morningDec15 = filterKnockOnTimeline(sampleFeed, "2026-12-15T00:00:00Z");
     assert.equal(morningDec15.shown_events, 3);
     assert.equal(morningDec15.filtered_post_cutoff_events, 2);
+
+    // Invalid as_of must fail closed (0 events shown, zero look-ahead)
+    const invalidDate = filterKnockOnTimeline(sampleFeed, "not-a-date");
+    assert.equal(invalidDate.shown_events, 0);
+    assert.equal(invalidDate.filtered_post_cutoff_events, 5);
+    assert.equal(invalidDate.latest_shelves, null);
+  });
+
+  it("scales scenario probabilities across best-case, baseline, and worst-case deterministically", () => {
+    assert.equal(normalizeScenario("best-case"), "best");
+    assert.equal(normalizeScenario("worst"), "worst");
+    assert.equal(normalizeScenario("anything-else"), "baseline");
+
+    const best = applyScenarioProbability(0.74, "best");
+    const base = applyScenarioProbability(0.74, "baseline");
+    const worst = applyScenarioProbability(0.74, "worst");
+    assert.ok(best.adjusted < base.adjusted);
+    assert.ok(base.adjusted < worst.adjusted);
+    assert.equal(best.adjusted, 0.56);
+    assert.equal(base.adjusted, 0.74);
+    assert.equal(worst.adjusted, 0.88);
   });
 
   it("validates countersign-supply-chain.yaml with zero schema errors and SHIPMENT_DELAY_RISK_GENERAL", () => {

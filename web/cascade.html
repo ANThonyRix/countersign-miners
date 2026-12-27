@@ -97,6 +97,15 @@
           </div>
         </div>
 
+        <div class="control-field">
+          <span class="field-label" id="scenario-label">Scenario</span>
+          <div class="seg-group" role="radiogroup" aria-labelledby="scenario-label">
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-scen-val="best">Best-case</button>
+            <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-scen-val="baseline">Baseline</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-scen-val="worst">Worst-case</button>
+          </div>
+        </div>
+
         <div class="control-field control-asof" id="asof-wrap" hidden>
           <label for="input-asof">Replay Cutoff (<code>as_of</code> · end-of-day Sydney for dates)</label>
           <input id="input-asof" name="as_of" type="text" value="2026-12-15" placeholder="YYYY-MM-DD">
@@ -112,8 +121,45 @@
         <div class="control-actions">
           <button type="submit" id="run-btn" class="btn btn-primary">Run propagation</button>
           <button type="button" id="copy-curl-btn" class="btn btn-ghost">Copy curl</button>
+          <button type="button" id="copy-mcp-btn" class="btn btn-ghost">Copy MCP</button>
           <button type="button" id="toggle-json-btn" class="btn btn-ghost" aria-expanded="false" aria-controls="raw-json-panel">Raw JSON</button>
         </div>
+
+        <details class="contract-drawer" id="footprint-drawer">
+          <summary>Enterprise Exposure — My Footprint (select your Australian state &amp; sector)</summary>
+          <div class="footprint-inner">
+            <div class="control-field">
+              <label for="select-fp-state">Operating State / Territory</label>
+              <select id="select-fp-state" name="footprint_state">
+                <option value="">None (show general cascade)</option>
+                <option value="NSW">NSW (New South Wales · AUSYD / NSW1)</option>
+                <option value="VIC">VIC (Victoria · AUMEL / VIC1)</option>
+                <option value="QLD">QLD (Queensland · AUBNE / QLD1)</option>
+                <option value="SA">SA (South Australia · AUADL / SA1)</option>
+                <option value="WA">WA (Western Australia · AUFRE)</option>
+                <option value="TAS">TAS (Tasmania · TAS1)</option>
+                <option value="ACT">ACT (Australian Capital Territory)</option>
+                <option value="NT">NT (Northern Territory · AUDRW)</option>
+              </select>
+            </div>
+            <div class="control-field">
+              <label for="select-fp-sector">Enterprise Industry Sector</label>
+              <select id="select-fp-sector" name="footprint_sector">
+                <option value="">Any sector</option>
+                <option value="Retail">Retail, Grocery &amp; Consumer Goods</option>
+                <option value="Agriculture">Agriculture, Poultry &amp; Fresh Produce</option>
+                <option value="Freight">Road Freight, Logistics &amp; Warehousing</option>
+                <option value="Construction">Construction &amp; Building Materials</option>
+                <option value="Healthcare">Healthcare &amp; Cold-Chain Pharmacy</option>
+                <option value="Agribusiness">Banking, Payments &amp; Agribusiness</option>
+              </select>
+            </div>
+            <div class="footprint-actions">
+              <button type="button" id="apply-fp-btn" class="btn btn-ghost btn-sm">Check my exposure</button>
+              <button type="button" id="clear-fp-btn" class="btn btn-ghost btn-sm">Clear</button>
+            </div>
+          </div>
+        </details>
 
         <details class="contract-drawer" id="contract-drawer">
           <summary>Optional SLA / contract clauses (routed live to Go Hard Sensei <code>#6893/#7040</code>)</summary>
@@ -177,12 +223,12 @@
               <span id="model-prob" class="metric-value mono">—</span>
             </div>
             <div>
-              <span class="metric-label">Scenario Mode</span>
-              <span id="model-mode" class="metric-value-sm mono">—</span>
+              <span class="metric-label">Scenario Envelope (Best / Base / Worst)</span>
+              <span id="model-envelope" class="metric-value-sm mono">—</span>
             </div>
             <div>
-              <span class="metric-label">API Latency</span>
-              <span id="model-latency" class="metric-value-sm mono">—</span>
+              <span class="metric-label">Mode &amp; Latency</span>
+              <span id="model-mode" class="metric-value-sm mono">—</span>
             </div>
           </div>
 
@@ -229,6 +275,19 @@
               </tbody>
             </table>
           </div>
+        </section>
+
+        <section class="panel" id="footprint-panel" aria-labelledby="footprint-heading" hidden>
+          <div class="panel-head">
+            <div>
+              <h2 id="footprint-heading">My Footprint — Enterprise Exposure</h2>
+              <p id="footprint-sub" class="panel-sub"></p>
+            </div>
+            <span id="footprint-badge" class="pill pill-neutral">—</span>
+          </div>
+          <ul id="footprint-paths" class="tight-list"></ul>
+          <p id="footprint-soci" class="source-line" hidden></p>
+          <p id="footprint-gaps" class="source-line muted"></p>
         </section>
 
         <section class="panel" id="precedent-panel" aria-labelledby="precedent-heading" hidden>
@@ -403,6 +462,33 @@
           </thead>
           <tbody id="grid-tbody">
             <tr><td colspan="6" class="muted">Querying AEMO NEM Grid Exposure…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="provenance-heading">
+      <div class="panel-head">
+        <div>
+          <h2 id="provenance-heading">Telegraph Protocol Execution &amp; Cryptographic Receipts</h2>
+          <p id="provenance-sub" class="panel-sub">Verified paid Telegraph escrow receipts across our participating miners and partner builders. Click any signal link to verify independently on <code>devnode.telegraphprotocol.com</code>.</p>
+        </div>
+        <span id="provenance-count" class="pill pill-ok mono">0 receipts</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Miner</th>
+              <th>Builder</th>
+              <th>Intent</th>
+              <th>Epoch / Date</th>
+              <th>Receipt Hash</th>
+              <th>Verification</th>
+            </tr>
+          </thead>
+          <tbody id="provenance-tbody">
+            <tr><td colspan="6" class="muted">Loading Telegraph provenance…</td></tr>
           </tbody>
         </table>
       </div>

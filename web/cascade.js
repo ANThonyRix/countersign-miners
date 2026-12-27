@@ -4,6 +4,7 @@ const SAMPLE_SLA =
 const state = {
   mode: "detonate",
   duration: "7d",
+  scenario: "baseline",
   activeHorizon: "7d",
   lastPayload: null,
   lastResponse: null,
@@ -56,6 +57,15 @@ function setDuration(dur) {
   syncHorizonTabs();
 }
 
+function setScenario(scen) {
+  state.scenario = scen;
+  document.querySelectorAll("[data-scen-val]").forEach((btn) => {
+    const active = btn.dataset.scenVal === scen;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-checked", String(active));
+  });
+}
+
 function syncHorizonTabs() {
   document.querySelectorAll("[data-htab]").forEach((btn) => {
     const active = btn.dataset.htab === state.activeHorizon;
@@ -70,12 +80,30 @@ function buildPayload() {
     shipment: $("input-target").value.trim(),
     duration: state.duration,
     mode: state.mode,
+    scenario: state.scenario,
   };
   const asOf = $("input-asof").value.trim();
   if (state.mode === "replay" && asOf) payload.as_of = asOf;
   const contract = $("input-contract").value.trim();
   if (contract) payload.contract_terms = contract;
+  const fpState = $("select-fp-state")?.value?.trim();
+  const fpSector = $("select-fp-sector")?.value?.trim();
+  if (fpState) payload.footprint_state = fpState;
+  if (fpSector) payload.footprint_sector = fpSector;
   return payload;
+}
+
+function buildMcpSnippet(payload) {
+  const mcpObj = {
+    tool: "telegraph_ask_miner",
+    arguments: {
+      miner: "countersign-supply-chain",
+      intent: "SHIPMENT_DELAY_RISK_GENERAL",
+      params: { shipment: payload.shipment },
+      question: `Assess ${payload.duration} (${payload.scenario}) supply-chain disruption risk for ${payload.shipment}.`,
+    },
+  };
+  return JSON.stringify(mcpObj, null, 2);
 }
 
 function buildCurl(payload) {
@@ -93,10 +121,12 @@ function renderHorizonPanel(data) {
     return;
   }
   $("horizon-impact").textContent = h.operational_impact ?? "";
-  $("horizon-assumptions").innerHTML = (h.assumptions ?? [])
+  const scenAssump = data.scenario_envelope?.scenario_assumptions ?? [];
+  const scenInval = data.scenario_envelope?.invalidation_conditions ?? [];
+  $("horizon-assumptions").innerHTML = [...scenAssump, ...(h.assumptions ?? [])]
     .map((a) => `<li>${escapeHtml(a)}</li>`)
     .join("");
-  $("horizon-invalidations").innerHTML = (h.invalidation_conditions ?? [])
+  $("horizon-invalidations").innerHTML = [...scenInval, ...(h.invalidation_conditions ?? [])]
     .map((c) => `<li>${escapeHtml(c)}</li>`)
     .join("");
 }
@@ -336,6 +366,64 @@ function renderAttributionAndUnknowns(data) {
 
   $("unknowns-list").innerHTML = (data.unknowns ?? [])
     .map((u) => `<li>${escapeHtml(u)}</li>`)
+    .join("");
+}
+
+function renderFootprintAndProvenance(data) {
+  const fp = data.enterprise_footprint;
+  const fpPanel = $("footprint-panel");
+  if (fp) {
+    fpPanel.hidden = false;
+    const labelMap = {
+      direct_confirmed: ["DIRECT CONFIRMED", "pill-err"],
+      indirect_regional_or_sector: ["INDIRECT EXPOSURE", "pill-warn"],
+      low_or_unlinked: ["LOW / UNLINKED", "pill-ok"],
+    };
+    const [badgeText, badgeCls] = labelMap[fp.exposure_level] ?? [fp.exposure_level, "pill-neutral"];
+    const badge = $("footprint-badge");
+    badge.textContent = badgeText;
+    badge.className = `pill ${badgeCls}`;
+    $("footprint-sub").textContent = `Footprint filter: ${[fp.state, fp.sector].filter(Boolean).join(" · ") || "General"} — evaluated from live ports, AEMO NEM state grid, Replay shelves, and ABS/sector links.`;
+    $("footprint-paths").innerHTML = (fp.exposure_paths ?? []).length
+      ? fp.exposure_paths
+          .map((p) => `<li><strong>[${escapeHtml(p.layer)}]</strong> ${escapeHtml(p.summary)} <span class="muted">(${escapeHtml(p.source)})</span></li>`)
+          .join("")
+      : `<li class="muted">No direct or regional exposure paths matched for this state/sector filter under the active target and cutoff.</li>`;
+    const sociEl = $("footprint-soci");
+    if (fp.soci_critical_infrastructure_context) {
+      sociEl.hidden = false;
+      sociEl.textContent = fp.soci_critical_infrastructure_context;
+    } else {
+      sociEl.hidden = true;
+    }
+    $("footprint-gaps").textContent = (fp.unverified_gaps ?? []).join(" ");
+  } else {
+    fpPanel.hidden = true;
+  }
+
+  const prov = data.telegraph_provenance;
+  const tbody = $("provenance-tbody");
+  if (!prov || !prov.verified_receipts?.length) {
+    $("provenance-count").textContent = "0 receipts";
+    tbody.innerHTML = `<tr><td colspan="6" class="muted">No Telegraph provenance receipts returned.</td></tr>`;
+    return;
+  }
+  $("provenance-sub").textContent = prov.browser_fanout_disclosure;
+  $("provenance-count").textContent = `${prov.verified_receipts.length} verified receipts`;
+  tbody.innerHTML = prov.verified_receipts
+    .map((r) => {
+      const shortHash = r.receipt_hash ? `${r.receipt_hash.slice(0, 10)}…${r.receipt_hash.slice(-6)}` : "—";
+      return `
+        <tr>
+          <td><strong>#${escapeHtml(r.miner_id)}</strong> <span class="mono">${escapeHtml(r.slug)}</span></td>
+          <td>${escapeHtml(r.builder)}</td>
+          <td class="mono">${escapeHtml(r.intent)}</td>
+          <td class="mono">${r.epoch_id ? `Epoch ${escapeHtml(r.epoch_id)}` : "—"} · ${escapeHtml(r.verified_utc)}</td>
+          <td class="mono" title="${escapeHtml(r.receipt_hash)}">${escapeHtml(shortHash)}<span class="quote-snippet">${escapeHtml(r.note)}</span></td>
+          <td><a href="${escapeHtml(r.verify_url)}" target="_blank" rel="noopener">Verify signal</a></td>
+        </tr>
+      `;
+    })
     .join("");
 }
 
@@ -769,14 +857,19 @@ async function runPropagation(ev) {
     $("meta-checked").textContent = data.checked_at ? data.checked_at.replace("T", " ").slice(0, 19) + "Z" : "—";
 
     const rPill = $("risk-pill");
-    rPill.textContent = String(data.risk_level || "moderate").toUpperCase();
+    rPill.textContent = `${String(data.risk_level || "moderate").toUpperCase()} · ${String(data.scenario || state.scenario).toUpperCase()}`;
     rPill.className = `pill ${riskClass(data.risk_level)}`;
     $("model-prob").textContent = `${Math.round((data.delay_probability ?? 0) * 100)}%`;
-    $("model-mode").textContent = data.mode === "replay" ? `REPLAY (${data.as_of || "cutoff"})` : `${String(data.mode).toUpperCase()} · ${data.duration}`;
-    $("model-latency").textContent = `${elapsed} ms`;
+    const env = data.scenario_envelope;
+    $("model-envelope").textContent = env
+      ? `${Math.round(env.best_case_probability * 100)}% / ${Math.round(env.baseline_probability * 100)}% / ${Math.round(env.worst_case_probability * 100)}%`
+      : "—";
+    const modeStr = data.mode === "replay" ? `REPLAY (${data.as_of || "cutoff"})` : `${String(data.mode).toUpperCase()} · ${data.duration}`;
+    $("model-mode").textContent = `${modeStr} · ${elapsed} ms`;
 
     syncHorizonTabs();
     renderPartners(data);
+    renderFootprintAndProvenance(data);
     renderPrecedentAndContract(data);
     renderReplayTimeline(data);
     renderFootingTable(data);
@@ -832,6 +925,31 @@ document.querySelectorAll(".asof-chip").forEach((btn) => {
 
 document.querySelectorAll("[data-dur-val]").forEach((btn) => {
   btn.addEventListener("click", () => setDuration(btn.dataset.durVal));
+});
+
+document.querySelectorAll("[data-scen-val]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    setScenario(btn.dataset.scenVal);
+    void runPropagation();
+  });
+});
+
+$("apply-fp-btn").addEventListener("click", () => void runPropagation());
+$("clear-fp-btn").addEventListener("click", () => {
+  $("select-fp-state").value = "";
+  $("select-fp-sector").value = "";
+  void runPropagation();
+});
+
+$("copy-mcp-btn").addEventListener("click", async () => {
+  const btn = $("copy-mcp-btn");
+  try {
+    await navigator.clipboard.writeText(buildMcpSnippet(buildPayload()));
+    btn.textContent = "Copied MCP";
+    setTimeout(() => { btn.textContent = "Copy MCP"; }, 1800);
+  } catch {
+    btn.textContent = "Copy failed";
+  }
 });
 
 document.querySelectorAll("[data-htab]").forEach((btn) => {
