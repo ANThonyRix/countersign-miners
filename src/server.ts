@@ -565,7 +565,8 @@ export function createMinerServer(screener = SanctionsScreener.fromFile(SANCTION
         const scenarioRaw = paramStr(url, body, "scenario", "case");
         const backupRaw = body.has_backup_provider ?? url.searchParams.get("has_backup_provider");
         const hasBackup = backupRaw === true || backupRaw === "true" || backupRaw === "1";
-        const bufferRaw = paramStr(url, body, "buffer_days");
+        const bufferRaw = body.buffer_days ?? url.searchParams.get("buffer_days");
+        const bufferDays = bufferRaw !== undefined && bufferRaw !== null && String(bufferRaw).trim() !== "" ? Number(bufferRaw) : undefined;
         const result = await analyzePlainLanguageSituation({
           description,
           state: stateRaw || undefined,
@@ -573,7 +574,7 @@ export function createMinerServer(screener = SanctionsScreener.fromFile(SANCTION
           duration: (durationRaw as "24h" | "7d" | "30d") || undefined,
           scenario: (scenarioRaw as "best" | "baseline" | "worst") || undefined,
           has_backup_provider: hasBackup,
-          buffer_days: bufferRaw ? Number(bufferRaw) : undefined,
+          buffer_days: bufferDays,
         });
         return sendJson(res, 200, result);
       }
