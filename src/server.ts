@@ -17,6 +17,7 @@ import { assessIpReputation, checkThreatIndicator, prewarmThreatFeeds, scanUrlVe
 import { getNewsHeadlines, searchNews } from "./miners/intel.ts";
 import { enrichB2bEntity } from "./miners/enrich.ts";
 import { propagateSupplyChainDisruption } from "./miners/supply-chain.ts";
+import { analyzePlainLanguageSituation } from "./miners/situation.ts";
 import { validateMinerYaml } from "./scripts/yaml-hash.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -544,6 +545,35 @@ export function createMinerServer(screener = SanctionsScreener.fromFile(SANCTION
           depth: depthRaw ? Number(depthRaw) : undefined,
           footprint_state: footprintState || undefined,
           footprint_sector: footprintSector || undefined,
+        });
+        return sendJson(res, 200, result);
+      }
+
+      // ── Bidirectional Reverse Discovery: Start from any plain-language user situation ──
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-supply-chain/situation") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const description = paramStr(url, body, "description", "situation", "query", "text");
+        if (!description) {
+          return sendJson(res, 400, {
+            error: "Missing required parameter: description (describe what you do, sell, move, or host in plain words)",
+          });
+        }
+        const stateRaw = paramStr(url, body, "state", "region");
+        const domainRaw = paramStr(url, body, "domain", "website");
+        const durationRaw = paramStr(url, body, "duration", "horizon");
+        const scenarioRaw = paramStr(url, body, "scenario", "case");
+        const backupRaw = body.has_backup_provider ?? url.searchParams.get("has_backup_provider");
+        const hasBackup = backupRaw === true || backupRaw === "true" || backupRaw === "1";
+        const bufferRaw = paramStr(url, body, "buffer_days");
+        const result = await analyzePlainLanguageSituation({
+          description,
+          state: stateRaw || undefined,
+          domain: domainRaw || undefined,
+          duration: (durationRaw as "24h" | "7d" | "30d") || undefined,
+          scenario: (scenarioRaw as "best" | "baseline" | "worst") || undefined,
+          has_backup_provider: hasBackup,
+          buffer_days: bufferRaw ? Number(bufferRaw) : undefined,
         });
         return sendJson(res, 200, result);
       }

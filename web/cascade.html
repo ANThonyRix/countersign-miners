@@ -64,6 +64,170 @@
       </dl>
     </section>
 
+    <section class="situation-bar" id="situation-section" aria-labelledby="situation-heading">
+      <div class="situation-head">
+        <div>
+          <h2 id="situation-heading">Start from your own situation (plain-language reverse discovery)</h2>
+          <p class="panel-sub">No cybersecurity or infrastructure jargon needed. Describe what you sell, move, build, or host — Cascade dynamically discovers your upstream/downstream dependencies, substitute-carrier spillovers, live port/grid/DNS signals, and quantified Best/Baseline/Worst scenarios.</p>
+        </div>
+      </div>
+
+      <div class="preset-strip" role="group" aria-label="Try a plain-language situation">
+        <button type="button" class="sit-chip" data-sit="I sell strawberries at a roadside stand in Western Australia.">Roadside strawberries (WA)</button>
+        <button type="button" class="sit-chip" data-sit="I sell apples and use FedEx for deliveries in Victoria.">Apples via FedEx (VIC)</button>
+        <button type="button" class="sit-chip" data-sit="I'm a truck driver operating between Sydney and Melbourne.">Truck driver (Sydney–Melbourne)</button>
+        <button type="button" class="sit-chip" data-sit="My online store is hosted on GoDaddy and sells nationwide across Australia.">Online store on GoDaddy</button>
+        <button type="button" class="sit-chip" data-sit="I run a cold-storage bakery in Hobart using StarTrack for interstate parcels.">Cold-storage bakery (Hobart / StarTrack)</button>
+      </div>
+
+      <form id="situation-form" class="sit-form" novalidate>
+        <div class="control-field sit-input-wrap">
+          <label for="input-situation">Describe your business, activity, product, route, or website</label>
+          <input id="input-situation" name="description" type="text" placeholder="e.g. I sell apples in NSW and deliver with FedEx, or my shop is at myshop.com.au…">
+        </div>
+        <div class="control-field sit-domain-wrap">
+          <label for="input-sit-domain">Optional website / domain (for live #6763 DNS/HTTP check)</label>
+          <input id="input-sit-domain" name="domain" type="text" placeholder="e.g. woolworths.com.au">
+        </div>
+        <div class="control-actions">
+          <button type="submit" id="sit-run-btn" class="btn btn-primary">Discover my exposure</button>
+          <button type="button" id="sit-clear-btn" class="btn btn-ghost" hidden>Hide situation view</button>
+        </div>
+      </form>
+
+      <div id="sit-error" class="error-banner" role="alert" hidden></div>
+
+      <div id="situation-results" class="sit-results" hidden>
+        <div class="sit-assumptions-bar" aria-label="Editable scenario assumptions">
+          <div class="control-field">
+            <span class="field-label">Scenario</span>
+            <div class="seg-group" role="radiogroup" aria-label="Situation scenario">
+              <button type="button" class="seg-btn" data-sit-scen="best" aria-checked="false">Best-case</button>
+              <button type="button" class="seg-btn active" data-sit-scen="baseline" aria-checked="true">Baseline</button>
+              <button type="button" class="seg-btn" data-sit-scen="worst" aria-checked="false">Worst-case</button>
+            </div>
+          </div>
+          <div class="control-field">
+            <span class="field-label">Disruption length</span>
+            <div class="seg-group" role="radiogroup" aria-label="Situation disruption duration">
+              <button type="button" class="seg-btn" data-sit-dur="24h" aria-checked="false">24h</button>
+              <button type="button" class="seg-btn active" data-sit-dur="7d" aria-checked="true">7d</button>
+              <button type="button" class="seg-btn" data-sit-dur="30d" aria-checked="false">30d</button>
+            </div>
+          </div>
+          <div class="control-field">
+            <span class="field-label">Backup provider ready?</span>
+            <div class="seg-group" role="radiogroup" aria-label="Backup provider assumption">
+              <button type="button" class="seg-btn active" data-sit-backup="false" aria-checked="true">No backup</button>
+              <button type="button" class="seg-btn" data-sit-backup="true" aria-checked="false">Backup ready</button>
+            </div>
+          </div>
+          <div class="control-field sit-buffer-field">
+            <label for="input-sit-buffer">Buffer stock / runway (<span id="sit-buffer-val" class="mono">3</span> days)</label>
+            <input id="input-sit-buffer" type="range" min="0" max="14" value="3">
+          </div>
+        </div>
+
+        <div id="sit-followups" class="sit-followups" hidden></div>
+
+        <div class="sit-story-grid">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>What is happening right now</h3>
+                <p id="sit-parsed-sub" class="panel-sub"></p>
+              </div>
+              <span id="sit-risk-pill" class="pill pill-neutral">—</span>
+            </div>
+            <ul id="sit-now-list" class="tight-list"></ul>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>What could happen next (quantified scenario)</h3>
+                <p class="panel-sub">Changing scenario or assumptions above updates projected delivery hours &amp; cost bands only — confirmed live data never changes.</p>
+              </div>
+            </div>
+            <div class="model-readout" id="sit-quant-readout">
+              <div>
+                <span class="ro-label">Exposure Prob.</span>
+                <span id="sit-prob" class="ro-val mono">—</span>
+              </div>
+              <div>
+                <span class="ro-label">Est. Delivery Delay</span>
+                <span id="sit-delay" class="ro-val mono">—</span>
+              </div>
+              <div>
+                <span class="ro-label">Est. Cost Pressure</span>
+                <span id="sit-cost" class="ro-val mono">—</span>
+              </div>
+            </div>
+            <p id="sit-quant-summary" class="impact-text"></p>
+            <ul id="sit-assumptions-list" class="tight-list"></ul>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3>How disruptions could reach you (multi-order butterfly chain)</h3>
+              <p class="panel-sub">Upstream inputs, live observed dependencies, downstream customer impact, and indirect substitute-provider spillovers.</p>
+            </div>
+            <span id="sit-chain-count" class="pill pill-neutral mono">0 steps</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Order / Direction</th>
+                  <th>Dependency or Spillover</th>
+                  <th>Basis</th>
+                  <th>Mechanism &amp; Evidence</th>
+                  <th>Source</th>
+                </tr>
+              </thead>
+              <tbody id="sit-chain-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3>Provider Agreement, Disagreement &amp; Uncertainty</h3>
+              <p class="panel-sub">Every Telegraph miner and partner queried for your situation, the exact question it answered, and where scope or certainty stops.</p>
+            </div>
+            <span id="sit-consensus-count" class="pill pill-neutral mono">0 providers</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Miner / Provider</th>
+                  <th>Question Answered</th>
+                  <th>Status / Agreement</th>
+                  <th>Finding &amp; Limits</th>
+                </tr>
+              </thead>
+              <tbody id="sit-consensus-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="sit-story-grid">
+          <div class="panel">
+            <div class="panel-head"><h3>What to monitor or do next</h3></div>
+            <ul id="sit-actions-list" class="tight-list"></ul>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h3>What remains unknown</h3></div>
+            <ul id="sit-unknowns-list" class="tight-list"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="command-bar" aria-label="Scenario controls">
       <div class="preset-strip" role="group" aria-label="Australian benchmark targets">
         <button type="button" class="preset-chip active" data-target="Woolworths Group" data-duration="7d" data-mode="detonate">Woolworths Group</button>

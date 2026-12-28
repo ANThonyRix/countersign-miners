@@ -724,12 +724,92 @@ button, input, textarea, select { font: inherit; color: inherit; }
   color: var(--muted);
 }
 
+/* ---------- reverse plain-language situation discovery ---------- */
+.situation-bar {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  padding: var(--s4);
+  display: grid;
+  gap: var(--s4);
+}
+.situation-head h2 { font-size: 17px; margin-bottom: 4px; }
+.sit-chip {
+  min-height: 32px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color .15s var(--ease), color .15s var(--ease), background .15s var(--ease);
+}
+.sit-chip:hover { border-color: var(--accent); color: var(--ink); }
+.sit-chip.active {
+  border-color: var(--accent);
+  color: var(--ink);
+  background: rgba(90, 185, 252, 0.14);
+}
+.sit-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3) var(--s4);
+  align-items: end;
+}
+.sit-input-wrap { flex: 2 1 360px; min-width: 240px; }
+.sit-domain-wrap { flex: 1 1 220px; min-width: 200px; }
+.sit-results {
+  display: grid;
+  gap: var(--s4);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+}
+.sit-assumptions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3) var(--s4);
+  align-items: end;
+  padding: var(--s3) var(--s4);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.sit-buffer-field { min-width: 190px; }
+.sit-buffer-field input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.sit-followups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  background: rgba(90, 185, 252, 0.08);
+  border: 1px solid rgba(90, 185, 252, 0.35);
+  border-radius: var(--r);
+}
+.sit-fq-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  font-size: 13px;
+}
+.sit-story-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s4);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; }
 }
 
 @media (max-width: 1080px) {
-  .desk-head, .workspace-grid, .bottom-grid { grid-template-columns: 1fr; }
+  .desk-head, .workspace-grid, .bottom-grid, .sit-story-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 680px) {
   .bar { padding: var(--s2) var(--s4); flex-wrap: wrap; gap: var(--s2); }

@@ -1049,5 +1049,282 @@ $("copy-json-btn").addEventListener("click", async () => {
   }
 });
 
+// ── Plain-Language Reverse Situation Discovery ────────────────────────────────
+const sitState = {
+  scenario: "baseline",
+  duration: "7d",
+  hasBackup: false,
+  bufferDays: 3,
+  stateOverride: "",
+  lastData: null,
+};
+
+function syncSitButtons() {
+  document.querySelectorAll("[data-sit-scen]").forEach((b) => {
+    const on = b.dataset.sitScen === sitState.scenario;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-checked", String(on));
+  });
+  document.querySelectorAll("[data-sit-dur]").forEach((b) => {
+    const on = b.dataset.sitDur === sitState.duration;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-checked", String(on));
+  });
+  document.querySelectorAll("[data-sit-backup]").forEach((b) => {
+    const on = b.dataset.sitBackup === String(sitState.hasBackup);
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-checked", String(on));
+  });
+  $("sit-buffer-val").textContent = String(sitState.bufferDays);
+}
+
+function renderSituationResult(data) {
+  $("situation-results").hidden = false;
+  $("sit-clear-btn").hidden = false;
+
+  const est = data.quantified_scenarios?.active_estimate;
+  const rPill = $("sit-risk-pill");
+  rPill.textContent = est ? `${String(est.risk_level).toUpperCase()} · ${String(data.assumptions.scenario).toUpperCase()}` : "—";
+  rPill.className = `pill ${riskClass(est?.risk_level)}`;
+
+  const parsedSubParts = [data.parsed.activity_summary];
+  if (data.parsed.domain_checked) parsedSubParts.push(`DNS/HTTP checked: ${data.parsed.domain_checked}`);
+  $("sit-parsed-sub").textContent = parsedSubParts.join(" · ");
+
+  $("sit-now-list").innerHTML = (data.what_is_happening_now ?? [])
+    .map((item) => {
+      const cls =
+        item.status === "confirmed" ? "pill-err" : item.status === "observed" ? "pill-warn" : item.status === "outside_scope" ? "pill-neutral" : "pill-ok";
+      const linkHtml = item.source_url
+        ? ` · <a href="${escapeHtml(item.source_url)}" target="_blank" rel="noopener">${escapeHtml(item.source)}</a>`
+        : ` · <span class="muted">${escapeHtml(item.source)}</span>`;
+      return `<li><span class="pill ${cls}">${escapeHtml(item.status)}</span> <strong>${escapeHtml(item.area)}:</strong> ${escapeHtml(item.summary)}${linkHtml}</li>`;
+    })
+    .join("");
+
+  $("sit-prob").textContent = est ? `${Math.round(est.disruption_probability * 100)}%` : "—";
+  $("sit-delay").textContent = est?.estimated_delivery_delay_hours
+    ? `${est.estimated_delivery_delay_hours.min}–${est.estimated_delivery_delay_hours.max}h`
+    : "Digital / N/A";
+  $("sit-cost").textContent = est
+    ? `+${est.estimated_cost_pressure_pct.min}–${est.estimated_cost_pressure_pct.max}%`
+    : "—";
+  $("sit-quant-summary").textContent = est?.operational_summary ?? "";
+  $("sit-assumptions-list").innerHTML = (data.quantified_scenarios?.assumptions_applied ?? [])
+    .map((a) => `<li>${escapeHtml(a)}</li>`)
+    .join("");
+
+  // Dynamic follow-up questions
+  const fqs = data.follow_up_questions ?? [];
+  const fqWrap = $("sit-followups");
+  if (fqs.length) {
+    fqWrap.hidden = false;
+    fqWrap.innerHTML = fqs
+      .map((q) => {
+        const opts = (q.options ?? [])
+          .map(
+            (o) =>
+              `<button type="button" class="asof-chip sit-fq-opt" data-fq-id="${escapeHtml(q.id)}" data-fq-val="${escapeHtml(o.value)}">${escapeHtml(o.label)}</button>`,
+          )
+          .join("");
+        return `<div class="sit-fq-item"><strong>Follow-up:</strong> <span>${escapeHtml(q.question)}</span> ${opts || `<span class="muted">${escapeHtml(q.why)}</span>`}</div>`;
+      })
+      .join("");
+    fqWrap.querySelectorAll(".sit-fq-opt").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.fqId;
+        const val = btn.dataset.fqVal;
+        if (id === "state") sitState.stateOverride = val;
+        if (id === "backup") {
+          sitState.hasBackup = val === "true";
+          syncSitButtons();
+        }
+        void runSituation();
+      });
+    });
+  } else {
+    fqWrap.hidden = true;
+    fqWrap.innerHTML = "";
+  }
+
+  // Multi-order butterfly chain
+  const steps = data.chain_steps ?? [];
+  $("sit-chain-count").textContent = `${steps.length} step${steps.length === 1 ? "" : "s"}`;
+  $("sit-chain-tbody").innerHTML = steps
+    .map((s) => {
+      const cls = s.evidence_class === "confirmed_live_data" ? "pill-ok" : s.direction === "spillover" ? "pill-warn" : "pill-neutral";
+      const srcHtml = s.source_url
+        ? `<a href="${escapeHtml(s.source_url)}" target="_blank" rel="noopener">${escapeHtml(s.source)}</a>`
+        : escapeHtml(s.source);
+      return `
+        <tr>
+          <td class="mono">Order ${escapeHtml(s.order)} · ${escapeHtml(s.direction)}</td>
+          <td><strong>${escapeHtml(s.entity)}</strong></td>
+          <td><span class="pill ${cls}">${escapeHtml(s.evidence_class.replace(/_/g, " "))}</span></td>
+          <td>${escapeHtml(s.summary)}</td>
+          <td>${srcHtml}</td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  // Provider agreement, disagreement & uncertainty
+  const cons = data.provider_consensus ?? [];
+  $("sit-consensus-count").textContent = `${cons.length} provider${cons.length === 1 ? "" : "s"}`;
+  $("sit-consensus-tbody").innerHTML = cons
+    .map((c) => {
+      const cls =
+        c.agreement === "corroborated"
+          ? "pill-ok"
+          : c.agreement === "outside_scope"
+            ? "pill-neutral"
+            : c.agreement === "uncertain"
+              ? "pill-warn"
+              : "pill-neutral";
+      return `
+        <tr>
+          <td><strong>${escapeHtml(c.miner_or_provider)}</strong><span class="quote-snippet">${escapeHtml(c.builder)}</span></td>
+          <td>${escapeHtml(c.question_asked)}</td>
+          <td><span class="pill ${cls}">${escapeHtml(c.status.replace(/_/g, " "))} · ${escapeHtml(c.agreement.replace(/_/g, " "))}</span></td>
+          <td>${escapeHtml(c.finding)}<span class="quote-snippet">${escapeHtml(c.caveat)}</span></td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  $("sit-actions-list").innerHTML = (data.what_to_monitor_next ?? []).map((a) => `<li>${escapeHtml(a)}</li>`).join("");
+  $("sit-unknowns-list").innerHTML = (data.unknowns ?? []).map((u) => `<li>${escapeHtml(u)}</li>`).join("");
+
+  // Push the reverse-discovered butterfly map straight into the main interactive SVG graph
+  if (data.map?.nodes?.length) {
+    renderGraph({
+      target: data.parsed.activity_summary,
+      ports_assessed: data.ports_assessed ?? [],
+      grid_exposure: (data.grid_context?.nem_zones ?? []).map((z) => ({
+        ...z,
+        window_hours: 3,
+        window_start_utc: data.checked_at,
+        window_peak_aud_mwh: null,
+        total_spot_cost_change_aud: null,
+        top_sectors: [],
+      })),
+      propagation_orders: {
+        order_2_dependent_organisations: (data.chain_steps ?? [])
+          .filter((s) => s.direction === "upstream" || s.direction === "downstream")
+          .slice(0, 6)
+          .map((s) => ({
+            organisation: s.entity,
+            direction: s.direction === "upstream" ? "supplies_target" : "relies_on_target",
+            supplies: s.category,
+            effect: s.evidence_class,
+            source: s.source,
+            quote: s.summary,
+          })),
+        order_3_industries_and_regions: (data.chain_steps ?? [])
+          .filter((s) => s.direction === "spillover")
+          .map((s) => ({
+            industry: s.entity,
+            regions: data.parsed.states.length ? data.parsed.states : ["National AU"],
+            mechanism: s.summary,
+            reference_source: s.source,
+          })),
+      },
+      corporate_identity: null,
+      delay_probability: est?.disruption_probability ?? 0.4,
+      risk_level: est?.risk_level ?? "moderate",
+      mode: "live",
+      duration: data.assumptions.duration,
+    });
+  }
+}
+
+async function runSituation(ev) {
+  if (ev) ev.preventDefault();
+  const description = $("input-situation").value.trim();
+  if (!description) {
+    $("sit-error").textContent = "Describe your business, activity, product, route, or website in plain words first.";
+    $("sit-error").hidden = false;
+    return;
+  }
+  $("sit-error").hidden = true;
+  const btn = $("sit-run-btn");
+  btn.disabled = true;
+  btn.textContent = "Investigating…";
+  try {
+    const payload = {
+      description,
+      scenario: sitState.scenario,
+      duration: sitState.duration,
+      has_backup_provider: sitState.hasBackup,
+      buffer_days: sitState.bufferDays,
+    };
+    const dom = $("input-sit-domain").value.trim();
+    if (dom) payload.domain = dom;
+    if (sitState.stateOverride) payload.state = sitState.stateOverride;
+
+    const res = await fetch("/api/miners/countersign-supply-chain/situation", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    sitState.lastData = data;
+    renderSituationResult(data);
+  } catch (err) {
+    $("sit-error").textContent = `Situation analysis failed: ${err instanceof Error ? err.message : String(err)}`;
+    $("sit-error").hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Discover my exposure";
+  }
+}
+
+document.querySelectorAll(".sit-chip").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".sit-chip").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    $("input-situation").value = btn.dataset.sit || "";
+    sitState.stateOverride = "";
+    void runSituation();
+  });
+});
+
+$("situation-form").addEventListener("submit", runSituation);
+$("sit-clear-btn").addEventListener("click", () => {
+  $("situation-results").hidden = true;
+  $("sit-clear-btn").hidden = true;
+  if (state.lastResponse) renderGraph(state.lastResponse);
+});
+
+document.querySelectorAll("[data-sit-scen]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    sitState.scenario = btn.dataset.sitScen;
+    syncSitButtons();
+    if ($("input-situation").value.trim()) void runSituation();
+  });
+});
+document.querySelectorAll("[data-sit-dur]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    sitState.duration = btn.dataset.sitDur;
+    syncSitButtons();
+    if ($("input-situation").value.trim()) void runSituation();
+  });
+});
+document.querySelectorAll("[data-sit-backup]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    sitState.hasBackup = btn.dataset.sitBackup === "true";
+    syncSitButtons();
+    if ($("input-situation").value.trim()) void runSituation();
+  });
+});
+$("input-sit-buffer").addEventListener("input", () => {
+  sitState.bufferDays = Number($("input-sit-buffer").value);
+  $("sit-buffer-val").textContent = String(sitState.bufferDays);
+});
+$("input-sit-buffer").addEventListener("change", () => {
+  if ($("input-situation").value.trim()) void runSituation();
+});
+
 // Auto-run default benchmark scenario on first load so the desk opens populated with live data
 void runPropagation();
