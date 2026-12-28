@@ -37,7 +37,7 @@ Each Miner connects authoritative public registries, scientific/biomedical index
 - **`RitaCryptoTips` ([AdversarialEval Cascade](https://adversarialeval.vercel.app/cascade) — *My Footprint*):** Reciprocal `#6596` integration; updated non-Baltic ports to return explicit `vessels_waiting: null` and `wait_hours_basis` per her review.
 - **`Countersign` (`#7057`, `#6596`, `#6515`, `#6763`):** Australian SOCI critical ports, GLEIF parent chains, shared SaaS/CDN fingerprinting, Best/Baseline/Worst scenario controls, and My Footprint state/sector exposure.
 
-## Telegraph MCP Live Evidence (`9 Consecutive UTC Days` · `$0.36` · `15/15` LIVE + 4 Partner Builders Covered)
+## Telegraph MCP Live Evidence (`10 Consecutive UTC Days` · `$0.39` · `15/15` LIVE + 4 Partner Builders Covered)
 
 - **Day 1 (2026-12-19, Epoch 227, `$0.03`):** Baseline Mission 16 queries — [`evidence/mcp-mission-16-baseline.md`](evidence/mcp-mission-16-baseline.md)
 - **Day 2 (2026-12-20, Epoch 234, `$0.03`):** `#6594 countersign-fx` + 48/48 admitted Eval Pool — [`evidence/mcp-day2-live-2026-12-20.md`](evidence/mcp-day2-live-2026-12-20.md)
@@ -48,6 +48,7 @@ Each Miner connects authoritative public registries, scientific/biomedical index
 - **Day 7 (2026-12-25, Epoch 271, `$0.01`):** Confirmed `#7040` fix over Telegraph + reciprocal third-party `#6596` receipt from Go Hard Sensei (`0xb065…3776`) — [`evidence/mcp-day7-live-2026-12-25.md`](evidence/mcp-day7-live-2026-12-25.md)
 - **Day 8 (2026-12-26, Epochs 280 & 281, `$0.03`):** `#6596` (`4/4 ok`), `#6632` (`5/5 ok`), and `#7057 countersign-supply-chain` (`4/4 ok`, completing **15/15 LIVE** coverage) — [`evidence/mcp-day8-live-2026-12-26.md`](evidence/mcp-day8-live-2026-12-26.md)
 - **Day 9 (2026-12-27, Epochs 287 & 290, `$0.05`):** Cross-builder paid Telegraph calls to `ace` `#7039` (`osuwon-footing`), `Chrysolite494` `#6895` (`chrysolite-aemo-nem-price`, `5/5 ok`) & `#7066` (`chrysolite-storm-fire-grid`, `6/6 ok`), `MrNetwork / Truvian` `#7052` (`truvian-asx-price`, `1/1 ok`), plus `#6763 countersign-enrich` — [`evidence/mcp-day9-live-2026-12-27.md`](evidence/mcp-day9-live-2026-12-27.md)
+- **Day 10 (2026-12-28, Epoch 293, `$0.03`):** `#7057 countersign-supply-chain` (`DP World Australia`, `4/4 ok` with live `#7039` terminals + `#6596` ports + `#6895`/`#7066` AEMO/storm), `#6763 countersign-enrich` (`bunnings.com.au`, `5/5 ok`, merged into `ace-coderr/telegraph-cascade` via [PR #3](https://github.com/ace-coderr/telegraph-cascade/pull/3)), and `#6596 countersign-maritime` (`AUSYD`) — [`evidence/mcp-day10-live-2026-12-28.md`](evidence/mcp-day10-live-2026-12-28.md)
 
 ## Quickstart & Reproduction
 
