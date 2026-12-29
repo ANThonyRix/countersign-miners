@@ -450,6 +450,30 @@ function renderFootprintAndProvenance(data) {
     mktPanel.hidden = true;
   }
 
+  const ti = data.truvian_cascade_intel;
+  const tiPanel = $("truvian-intel-panel");
+  if (tiPanel) {
+    const items = [];
+    if (ti?.io_scenarios) {
+      items.push(`<li><strong>ABS 2023–24 I-O (${escapeHtml(ti.io_scenarios.industry)}):</strong> ${escapeHtml(ti.io_scenarios.brief)} — ${escapeHtml(ti.io_scenarios.answer)}</li>`);
+    }
+    if (ti?.shared_vendors) {
+      const names = (ti.shared_vendors.vendors || []).slice(0, 6).map((v) => `${v.vendor} (${v.tier})`).join(", ");
+      items.push(`<li><strong>Shared peer vendors (${escapeHtml(ti.shared_vendors.domains.join(" vs "))}, #7068):</strong> ${escapeHtml(ti.shared_vendors.brief)}${names ? ` — ${escapeHtml(names)}` : ""}. <code>shared_infra_is_causal: false</code>.</li>`);
+    }
+    if (ti?.soci_duties) {
+      items.push(`<li><strong>Conditional SOCI Act duties (${escapeHtml(ti.soci_duties.sector)}, #7052):</strong> ${escapeHtml(ti.soci_duties.brief)} — ${escapeHtml(ti.soci_duties.answer.slice(0, 320))}${ti.soci_duties.answer.length > 320 ? "…" : ""} <em>(General information, not legal advice.)</em></li>`);
+    }
+    if (items.length) {
+      tiPanel.hidden = false;
+      $("truvian-intel-badge").textContent = `${items.length}/3 routes live`;
+      $("truvian-intel-badge").className = "pill pill-ok mono";
+      $("truvian-intel-list").innerHTML = items.join("");
+    } else {
+      tiPanel.hidden = true;
+    }
+  }
+
   const prov = data.telegraph_provenance;
   const tbody = $("provenance-tbody");
   if (!prov || !prov.verified_receipts?.length) {

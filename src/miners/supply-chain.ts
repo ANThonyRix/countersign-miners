@@ -225,6 +225,35 @@ export interface SupplyChainPropagationResult {
     disclaimer: string;
     endpoint: string;
   } | null;
+  truvian_cascade_intel?: {
+    io_scenarios: {
+      provider: string;
+      industry: string;
+      brief: string;
+      answer: string;
+      endpoint: string;
+      status_of_numbers: string;
+    } | null;
+    soci_duties: {
+      provider: string;
+      sector: string;
+      brief: string;
+      answer: string;
+      conditional_count: number;
+      not_legal_advice: true;
+      endpoint: string;
+    } | null;
+    shared_vendors: {
+      provider: string;
+      domains: string[];
+      brief: string;
+      strong_count: number;
+      medium_only_count: number;
+      vendors: Array<{ vendor: string; category: string; tier: string }>;
+      shared_infra_is_causal: false;
+      endpoint: string;
+    } | null;
+  };
   propagation_orders: {
     order_1_direct: string[];
     order_2_dependent_organisations: Array<{
@@ -1374,12 +1403,53 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
         })()
     : Promise.resolve(null);
 
+  // Fetch MrNetwork / Truvian (#7052 /io/scenarios, #7052 /soci/classify, #7068 /deps/shared)
+  const truvianProfileMap: Record<string, { industry: string; lossAudM: string; sociSector: string; domains: string }> = {
+    woolworths: { industry: "Retail Trade", lossAudM: "180", sociSector: "supermarket", domains: "woolworths.com.au,coles.com.au" },
+    bunnings: { industry: "Retail Trade", lossAudM: "100", sociSector: "retail", domains: "bunnings.com.au,woolworths.com.au" },
+    auspost: { industry: "Postal and Courier Pick-up and Delivery Services", lossAudM: "80", sociSector: "postal", domains: "auspost.com.au,startrack.com.au" },
+    "dpworld-ports": { industry: "Transport Support Services", lossAudM: "120", sociSector: "port", domains: "dpworld.com,portofmelbourne.com" },
+    nab: { industry: "Finance", lossAudM: "150", sociSector: "banking", domains: "nab.com.au,commbank.com.au" },
+  };
+  const truvianCfg = profile ? truvianProfileMap[profile.key] ?? null : null;
+  const tTruvianIo = Date.now();
+  const truvianIoPromise = truvianCfg
+    ? (async () => {
+        const url = `https://truth.truvian.xyz/intel/asx/io/scenarios?industry=${encodeURIComponent(truvianCfg.industry)}&loss_aud_m=${encodeURIComponent(truvianCfg.lossAudM)}`;
+        const res = await fetchJson<{ brief?: string; answer?: string; status_of_numbers?: string }>(url, { timeoutMs: 8_000, cacheTtlMs: 30 * 60_000 });
+        return { res, url, industry: truvianCfg.industry, elapsed: Date.now() - tTruvianIo };
+      })()
+    : Promise.resolve(null);
+  const tTruvianSoci = Date.now();
+  const truvianSociPromise = truvianCfg
+    ? (async () => {
+        const url = `https://truth.truvian.xyz/intel/asx/soci/classify?sector=${encodeURIComponent(truvianCfg.sociSector)}&incident_type=availability`;
+        const res = await fetchJson<{ brief?: string; answer?: string; regimes?: Array<{ status?: string }> }>(url, { timeoutMs: 8_000, cacheTtlMs: 30 * 60_000 });
+        return { res, url, sector: truvianCfg.sociSector, elapsed: Date.now() - tTruvianSoci };
+      })()
+    : Promise.resolve(null);
+  const tTruvianDeps = Date.now();
+  const truvianDepsPromise =
+    mode !== "replay" && truvianCfg
+      ? (async () => {
+          const url = `https://truth.truvian.xyz/intel/url/deps/shared?domains=${encodeURIComponent(truvianCfg.domains)}`;
+          const res = await fetchJson<{
+            brief?: string;
+            domains?: string[];
+            shared_strong?: unknown[];
+            shared_medium_only?: unknown[];
+            shared?: Array<{ vendor?: string; name?: string; category?: string; tier?: string; evidence?: Array<{ tier?: string }> }>;
+          }>(url, { timeoutMs: 9_000, cacheTtlMs: 30 * 60_000 });
+          return { res, url, domains: truvianCfg.domains.split(","), elapsed: Date.now() - tTruvianDeps };
+        })()
+      : Promise.resolve(null);
+
   // Also run baseline shipment delay model when input looks like a free-text shipment/route
   const baseDelayPromise = !profile
     ? assessShipmentDelayRisk(target).catch(() => null)
     : Promise.resolve(null);
 
-  const [aceOut, maritimeOut, regOut, senseiOut, senseiCostOut, aemoOut, knockOnOut, hazardOut, asxOut, baseDelay] = await Promise.all([
+  const [aceOut, maritimeOut, regOut, senseiOut, senseiCostOut, aemoOut, knockOnOut, hazardOut, asxOut, truvianIoOut, truvianSociOut, truvianDepsOut, baseDelay] = await Promise.all([
     acePromise,
     maritimePromise,
     registryPromise,
@@ -1389,6 +1459,9 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
     knockOnPromise,
     hazardPromise,
     asxPromise,
+    truvianIoPromise,
+    truvianSociPromise,
+    truvianDepsPromise,
     baseDelayPromise,
   ]);
 
@@ -2524,8 +2597,168 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
         verify_url: "https://devnode.telegraphprotocol.com/engine/v1/signal/0x1dea7f60e9ed724c788e2baebf2d13937933548536a1650d7cf692a133d6c631",
         note: "1/1 canonical field ok · ASX:WOW A$36.60 (4-feed median: ASX, CNBC, Yahoo Finance, TradingView)",
       },
+      {
+        miner_id: 7068,
+        slug: "truvian-url-verdict",
+        builder: "MrNetwork / Truvian",
+        intent: "URL_SCAN_VERDICT",
+        epoch_id: 301,
+        verified_utc: "2026-12-29",
+        receipt_hash: "0x7561891022e554c37ca0da47093ecf926a8eb1e66046743d29d4a13c32b0d270",
+        signal_hash: "0x313a655323c0f2c1232b45b5699d677595ba8f158367db02866e17c7830d2371",
+        verify_url: "https://devnode.telegraphprotocol.com/engine/v1/signal/0x313a655323c0f2c1232b45b5699d677595ba8f158367db02866e17c7830d2371",
+        note: "/deps/shared (woolworths.com.au, coles.com.au) · 9 medium-evidence shared vendors, 0 strong (evidence tiers kept apart)",
+      },
+      {
+        miner_id: 7052,
+        slug: "truvian-asx-price",
+        builder: "MrNetwork / Truvian",
+        intent: "STOCK_PRICE_ASX_EQUITY",
+        epoch_id: 301,
+        verified_utc: "2026-12-29",
+        receipt_hash: "0xeb312f45192897995d8bd6a93aaffea93cf79fe4e9256ed665648f0ec43f62d5",
+        signal_hash: "0x23e385599a82f51b191a10405d1d89c5cb45d33fb64ab37050a6539a57e5fc74",
+        verify_url: "https://devnode.telegraphprotocol.com/engine/v1/signal/0x23e385599a82f51b191a10405d1d89c5cb45d33fb64ab37050a6539a57e5fc74",
+        note: "/io/scenarios (ABS 2023-24 I-O, IOIG 3901 Retail) · AUD 26.6M best / 310.2M base / 1,861.2M worst (Type I 1.685x)",
+      },
+      {
+        miner_id: 7052,
+        slug: "truvian-asx-price",
+        builder: "MrNetwork / Truvian",
+        intent: "STOCK_PRICE_ASX_EQUITY",
+        epoch_id: 301,
+        verified_utc: "2026-12-29",
+        receipt_hash: "0xe74582b04c5e028f77a1204ca52d38a54267fe8ff8ebc46d2635e6f7828c755e",
+        signal_hash: "0x763d08bfdf22bf4f6555cb99d69989c433d8cb4f56e7e27cc05269175611c003",
+        verify_url: "https://devnode.telegraphprotocol.com/engine/v1/signal/0x763d08bfdf22bf4f6555cb99d69989c433d8cb4f56e7e27cc05269175611c003",
+        note: "/soci/classify (supermarket, availability) · conditional SOCI Act s 12K / Part 2 / CIRMP duties (not legal advice)",
+      },
     ],
   };
+
+  // Assemble Truvian ABS I-O scenarios, conditional SOCI Act duties, and peer shared-vendor cross-check
+  const truvianCascadeIntel: NonNullable<SupplyChainPropagationResult["truvian_cascade_intel"]> = {
+    io_scenarios: null,
+    soci_duties: null,
+    shared_vendors: null,
+  };
+  if (truvianIoOut) {
+    if (truvianIoOut.res.ok && truvianIoOut.res.data?.answer) {
+      truvianCascadeIntel.io_scenarios = {
+        provider: "MrNetwork / Truvian ABS 2023-24 I-O (#7052 /io/scenarios)",
+        industry: truvianIoOut.industry,
+        brief: truvianIoOut.res.data.brief ?? truvianIoOut.industry,
+        answer: truvianIoOut.res.data.answer,
+        endpoint: truvianIoOut.url,
+        status_of_numbers: truvianIoOut.res.data.status_of_numbers ?? "Estimated from ABS 2023-24 Input-Output tables with stated assumptions, not an observed loss.",
+      };
+      sources.add("MrNetwork / Truvian ABS 2023-24 Input-Output Tables (#7052 /io/scenarios)");
+      partnerIntegrations.push({
+        builder: "MrNetwork / Truvian",
+        service: "Truvian ABS 2023-24 I-O Scenarios (#7052 /io/scenarios)",
+        endpoint: truvianIoOut.url,
+        status: "live_ok",
+        elapsed_ms: truvianIoOut.elapsed,
+        items_contributed: 3,
+        note: truvianIoOut.res.data.brief,
+      });
+    } else {
+      partnerIntegrations.push({
+        builder: "MrNetwork / Truvian",
+        service: "Truvian ABS 2023-24 I-O Scenarios (#7052 /io/scenarios)",
+        endpoint: truvianIoOut.url,
+        status: "unavailable",
+        elapsed_ms: truvianIoOut.elapsed,
+        items_contributed: 0,
+        note: truvianIoOut.res.error ?? "ABS I-O endpoint did not respond.",
+      });
+    }
+  }
+  if (truvianSociOut) {
+    if (truvianSociOut.res.ok && truvianSociOut.res.data?.answer) {
+      const condCount = (truvianSociOut.res.data.regimes ?? []).filter((r) => r.status === "conditional").length;
+      truvianCascadeIntel.soci_duties = {
+        provider: "MrNetwork / Truvian SOCI Classifier (#7052 /soci/classify)",
+        sector: truvianSociOut.sector,
+        brief: truvianSociOut.res.data.brief ?? "Conditional SOCI Act duties",
+        answer: truvianSociOut.res.data.answer,
+        conditional_count: condCount,
+        not_legal_advice: true,
+        endpoint: truvianSociOut.url,
+      };
+      sources.add("MrNetwork / Truvian SOCI Act Classifier (#7052 /soci/classify)");
+      partnerIntegrations.push({
+        builder: "MrNetwork / Truvian",
+        service: "Truvian SOCI Act Duties (#7052 /soci/classify)",
+        endpoint: truvianSociOut.url,
+        status: "live_ok",
+        elapsed_ms: truvianSociOut.elapsed,
+        items_contributed: condCount || 1,
+        note: truvianSociOut.res.data.brief,
+      });
+    } else {
+      partnerIntegrations.push({
+        builder: "MrNetwork / Truvian",
+        service: "Truvian SOCI Act Duties (#7052 /soci/classify)",
+        endpoint: truvianSociOut.url,
+        status: "unavailable",
+        elapsed_ms: truvianSociOut.elapsed,
+        items_contributed: 0,
+        note: truvianSociOut.res.error ?? "SOCI classifier did not respond.",
+      });
+    }
+  }
+  if (mode === "replay" && truvianCfg) {
+    partnerIntegrations.push({
+      builder: "MrNetwork / Truvian",
+      service: "Truvian Shared Third-Party Vendors (#7068 /deps/shared)",
+      endpoint: "https://truth.truvian.xyz/intel/url/deps/shared",
+      status: "skipped",
+      items_contributed: 0,
+      note: "Skipped in Replay mode (live DNS/TLS scan excluded to prevent post-as_of leakage).",
+    });
+  } else if (truvianDepsOut) {
+    if (truvianDepsOut.res.ok && truvianDepsOut.res.data) {
+      const dd = truvianDepsOut.res.data;
+      const vendors = (dd.shared ?? []).slice(0, 12).map((s) => ({
+        vendor: s.vendor ?? s.name ?? "Unknown vendor",
+        category: s.category ?? "dependency",
+        tier: s.tier ?? s.evidence?.[0]?.tier ?? "medium",
+      }));
+      const strongCount = Array.isArray(dd.shared_strong) ? dd.shared_strong.length : 0;
+      const mediumCount = Array.isArray(dd.shared_medium_only) ? dd.shared_medium_only.length : vendors.length;
+      truvianCascadeIntel.shared_vendors = {
+        provider: "MrNetwork / Truvian Shared Vendors (#7068 /deps/shared)",
+        domains: dd.domains ?? truvianDepsOut.domains,
+        brief: dd.brief ?? `${vendors.length} shared vendors`,
+        strong_count: strongCount,
+        medium_only_count: mediumCount,
+        vendors,
+        shared_infra_is_causal: false,
+        endpoint: truvianDepsOut.url,
+      };
+      sources.add("MrNetwork / Truvian Shared Vendors (#7068 /deps/shared)");
+      partnerIntegrations.push({
+        builder: "MrNetwork / Truvian",
+        service: "Truvian Shared Third-Party Vendors (#7068 /deps/shared)",
+        endpoint: truvianDepsOut.url,
+        status: "live_ok",
+        elapsed_ms: truvianDepsOut.elapsed,
+        items_contributed: vendors.length,
+        note: `${dd.brief ?? `${vendors.length} shared`} (strong=${strongCount}, medium_only=${mediumCount}; shared_infra_is_causal=false)`,
+      });
+    } else {
+      partnerIntegrations.push({
+        builder: "MrNetwork / Truvian",
+        service: "Truvian Shared Third-Party Vendors (#7068 /deps/shared)",
+        endpoint: truvianDepsOut.url,
+        status: "unavailable",
+        elapsed_ms: truvianDepsOut.elapsed,
+        items_contributed: 0,
+        note: truvianDepsOut.res.error ?? "Shared vendor scan did not respond.",
+      });
+    }
+  }
 
   const riskLevel: SupplyChainPropagationResult["risk_level"] = isStandardShipmentQuery && baseDelay
     ? baseDelay.risk_level
@@ -2639,6 +2872,10 @@ export async function propagateSupplyChainDisruption(query: SupplyChainQuery): P
     grid_exposure: gridExposure,
     hazard_grid_risk: hazardGridRisk,
     market_reaction: marketReaction,
+    truvian_cascade_intel:
+      truvianCascadeIntel.io_scenarios || truvianCascadeIntel.soci_duties || truvianCascadeIntel.shared_vendors
+        ? truvianCascadeIntel
+        : undefined,
     propagation_orders: {
       order_1_direct: profile?.order1Services ?? (matchedDirectPort ? [`Port terminal operations at ${matchedDirectPort.name} (${matchedDirectPort.locode})`] : [`Direct operational services of ${canonicalLabel}`]),
       order_2_dependent_organisations: order2Orgs,
