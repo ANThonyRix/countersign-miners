@@ -562,6 +562,126 @@ const MINERS = [
       },
     ],
   },
+  {
+    slug: "countersign-peg",
+    name: "Countersign Multi-Source Stablecoin Peg & Depeg Verifier",
+    shortTitle: "Cross-source median peg price, deviation in bps & depeg status (USD/EUR)",
+    description: "Deterministic multi-source stablecoin peg verifier computing median market price, exact deviation in basis points (bps), and peg status across DefiLlama, Kraken, Coinbase, and ECB FX (for EUR-pegged coins).",
+    intents: ["STABLECOIN_PEG_VERIFY_GENERAL"],
+    endpoints: [
+      {
+        id: "peg-verify",
+        method: "GET",
+        path: "/api/miners/countersign-peg/verify",
+        intent: "STABLECOIN_PEG_VERIFY_GENERAL",
+        fields: [
+          { name: "stablecoin", label: "Stablecoin symbol or contract address", type: "text", required: true, placeholder: "USDC" },
+          { name: "chain", label: "Chain (optional)", type: "text", required: false, placeholder: "ethereum" },
+        ],
+        presets: [
+          { label: "USDC (Ethereum)", values: { stablecoin: "USDC", chain: "ethereum" } },
+          { label: "USDT (Ethereum)", values: { stablecoin: "USDT", chain: "ethereum" } },
+          { label: "Base USDC contract", values: { stablecoin: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", chain: "base" } },
+          { label: "EURC (EUR peg)", values: { stablecoin: "EURC", chain: "ethereum" } },
+        ],
+      },
+    ],
+  },
+  {
+    slug: "countersign-token-sec",
+    name: "Countersign On-Chain Token Security, Proxy & Honeypot Auditor",
+    shortTitle: "GoPlus + Honeypot.is v2 + EVM proxy implementation bytecode audit",
+    description: "Multi-source token security auditor verifying honeypot status, admin mint/freeze/blacklist capabilities (including inside EIP-1967 and ZeppelinOS proxy implementations), buy/sell taxes, and canonical token impersonation.",
+    intents: ["TOKEN_SECURITY_VERIFY_GENERAL"],
+    endpoints: [
+      {
+        id: "token-sec-verify",
+        method: "GET",
+        path: "/api/miners/countersign-token-sec/verify",
+        intent: "TOKEN_SECURITY_VERIFY_GENERAL",
+        fields: [
+          { name: "token", label: "Token contract address or symbol", type: "text", required: true, placeholder: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" },
+          { name: "chain", label: "Chain", type: "text", required: true, placeholder: "base" },
+        ],
+        presets: [
+          { label: "USDC (Base proxy)", values: { token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", chain: "base" } },
+          { label: "USDT (Ethereum)", values: { token: "0xdAC17F958D2ee523a2206206994597C13D831ec7", chain: "ethereum" } },
+          { label: "WETH (Base)", values: { token: "0x4200000000000000000000000000000000000006", chain: "base" } },
+          { label: "USDC (Solana SPL)", values: { token: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", chain: "solana" } },
+        ],
+      },
+    ],
+  },
+  {
+    slug: "countersign-txsign",
+    name: "Countersign Transaction & EIP-712 Signing Risk Analyzer",
+    shortTitle: "Deterministic ABI / EIP-712 Permit / eth_sign & phishing origin guard",
+    description: "Pre-sign security analyzer decoding raw ABI calldata, EIP-712 Permit/Permit2/Seaport payloads, and eth_sign requests while checking spender addresses against OFAC/GoPlus and origins against live phishing feeds.",
+    intents: ["TRANSACTION_SIGNING_RISK_GENERAL"],
+    endpoints: [
+      {
+        id: "tx-signing-risk",
+        method: "POST",
+        path: "/api/miners/countersign-txsign/signing-risk",
+        intent: "TRANSACTION_SIGNING_RISK_GENERAL",
+        fields: [
+          { name: "payload", label: "Unsigned tx, calldata, EIP-712 JSON, or description", type: "textarea", required: true, placeholder: "Sign EIP-712 Permit for unlimited USDC..." },
+          { name: "chain", label: "Chain", type: "text", required: true, placeholder: "ethereum" },
+          { name: "origin", label: "Requesting site / origin (optional)", type: "text", required: false, placeholder: "https://uniswap-airdrop-claim.xyz" },
+        ],
+        presets: [
+          {
+            label: "Unlimited Permit + phishing origin",
+            values: {
+              payload: "A site asks me to sign an EIP-712 Permit for unlimited USDC approval to 0x8589427373d6d84e98730d7795d8f6f8731fda16 to claim airdrop",
+              chain: "ethereum",
+              origin: "https://uniswap-airdrop-claim.xyz",
+            },
+          },
+          {
+            label: "setApprovalForAll(true) calldata",
+            values: {
+              payload: "0xa22cb465000000000000000000000000098b716b8aaf21512996dc57eb0615e2383e2f960000000000000000000000000000000000000000000000000000000000000001",
+              chain: "ethereum",
+              origin: "",
+            },
+          },
+          {
+            label: "Benign SIWE login",
+            values: {
+              payload: "app.uniswap.org wants you to sign in with your Ethereum account. Nonce: 8f3a21c9",
+              chain: "ethereum",
+              origin: "https://app.uniswap.org",
+            },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    slug: "countersign-addr-risk",
+    name: "Countersign Blockchain Address Sanctions, Exploit & Risk Screener",
+    shortTitle: "Local OFAC/UK/UN sanctions + mixer/exploit registry + GoPlus + EVM RPC",
+    description: "Deterministic counterparty risk screener combining our live local official sanctions index (OFAC/UK/UN), curated mixer/exploit registries, GoPlus Address Security API, and live EVM RPC contract/activity verification.",
+    intents: ["BLOCKCHAIN_ADDRESS_RISK_GENERAL"],
+    endpoints: [
+      {
+        id: "addr-risk-assess",
+        method: "GET",
+        path: "/api/miners/countersign-addr-risk/assess",
+        intent: "BLOCKCHAIN_ADDRESS_RISK_GENERAL",
+        fields: [
+          { name: "address", label: "Wallet or smart contract address", type: "text", required: true, placeholder: "0x8589427373d6d84e98730d7795d8f6f8731fda16" },
+          { name: "chain", label: "Chain", type: "text", required: true, placeholder: "ethereum" },
+        ],
+        presets: [
+          { label: "Tornado Cash Router (OFAC)", values: { address: "0x8589427373d6d84e98730d7795d8f6f8731fda16", chain: "ethereum" } },
+          { label: "Ronin / Lazarus (OFAC)", values: { address: "0x098b716b8aaf21512996dc57eb0615e2383e2f96", chain: "ethereum" } },
+          { label: "Base USDC Contract (clean)", values: { address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", chain: "base" } },
+        ],
+      },
+    ],
+  },
 ];
 
 const state = {
@@ -848,6 +968,42 @@ function summarizeResponse(ep, data) {
       cls,
       pill: `${lvl.toUpperCase()} · ${Math.round((data.delay_probability ?? 0) * 100)}% · ${orgLinks} ORGS · ${ports} PORTS`,
       text: data.summary ?? "Supply-chain propagation completed.",
+    };
+  }
+  if (ep.id === "peg-verify") {
+    const st = String(data.peg_status ?? "pegged");
+    const cls = st === "depegged" ? "err" : st === "minor_deviation" ? "warn" : "ok";
+    return {
+      cls,
+      pill: `${data.symbol ?? "STABLE"} · $${Number(data.price_usd ?? 0).toFixed(4)} · ${data.deviation_bps ?? 0} bps (${st.toUpperCase()})`,
+      text: data.summary ?? "Stablecoin peg check completed.",
+    };
+  }
+  if (ep.id === "token-sec-verify") {
+    const lvl = String(data.risk_level ?? "low");
+    const cls = data.honeypot || lvl === "critical" || lvl === "high" ? "err" : lvl === "medium" ? "warn" : "ok";
+    return {
+      cls,
+      pill: `${data.symbol ?? "TOKEN"} · ${lvl.toUpperCase()} · ${data.honeypot ? "HONEYPOT" : "NOT HONEYPOT"}`,
+      text: data.summary ?? "Token security check completed.",
+    };
+  }
+  if (ep.id === "tx-signing-risk") {
+    const rec = String(data.recommendation ?? "caution");
+    const cls = rec === "do_not_sign" ? "err" : rec === "caution" ? "warn" : "ok";
+    return {
+      cls,
+      pill: `${rec.toUpperCase().replace(/_/g, " ")} · ${String(data.risk_level ?? "").toUpperCase()} (${data.risk_score ?? 0})`,
+      text: data.summary ?? "Signing risk check completed.",
+    };
+  }
+  if (ep.id === "addr-risk-assess") {
+    const lvl = String(data.risk_level ?? "low");
+    const cls = lvl === "critical" || lvl === "high" ? "err" : lvl === "medium" ? "warn" : "ok";
+    return {
+      cls,
+      pill: `${lvl.toUpperCase()} · ${data.risk_score ?? 0}${data.sanctioned ? " · SANCTIONED" : ""}`,
+      text: data.summary ?? "Address risk check completed.",
     };
   }
   return { cls: "ok", pill: "OK", text: "Completed." };

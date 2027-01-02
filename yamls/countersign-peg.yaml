@@ -1,0 +1,77 @@
+version: "1"
+kind: miner
+slug: countersign-peg
+protocol: generic
+name: Countersign Multi-Source Stablecoin Peg & Depeg Verifier
+description: >
+  Deterministic multi-source stablecoin peg verifier computing cross-source
+  median market price, exact deviation in basis points (bps), and peg status
+  across DefiLlama Coins/Stablecoins APIs, Kraken Public Ticker, Coinbase Spot
+  Price API, and ECB (Frankfurter) FX rates for EUR-pegged stablecoins.
+base_url: https://countersign.ink
+
+docs:
+  website: https://countersign.ink/miners.html
+  documentation: https://github.com/ANThonyRix/countersign-miners#countersign-peg
+  repository: https://github.com/ANThonyRix/countersign-miners
+
+auth:
+  type: none
+
+rate_limit_per_sec: 10
+cache_ttl_sec: 60
+circuit_threshold: 5
+circuit_cooldown_seconds: 30
+
+endpoints:
+  - path: /verify
+    external_path: /api/miners/countersign-peg/verify
+    method: GET
+    description: >
+      Verify whether a stablecoin (by symbol or contract address) is holding
+      its USD or EUR peg right now, returning median price_usd, deviation_bps,
+      peg_status, and multi-source quote provenance.
+    intents:
+      - STABLECOIN_PEG_VERIFY_GENERAL
+    params:
+      query:
+        required:
+          - name: stablecoin
+            type: string
+            intents: ["*"]
+            description: Stablecoin symbol (e.g. USDC, USDT, DAI, EURC) or contract address.
+            example: USDC
+        optional:
+          - name: chain
+            type: string
+            intents: ["*"]
+            description: Optional blockchain network (e.g. ethereum, base, arbitrum, solana).
+            example: ethereum
+
+semantics:
+  signal_mapping:
+    label_field: answer
+    confidence_field: confidence
+    reason_field: summary
+  supported_intents:
+    - STABLECOIN_PEG_VERIFY_GENERAL
+
+intent_mapping:
+  STABLECOIN_PEG_VERIFY_GENERAL:
+    endpoint: /verify
+    input:
+      stablecoin:
+        from: stablecoin
+        how: "Stablecoin symbol or contract address."
+      chain:
+        from: chain
+        how: "Optional blockchain network."
+    output:
+      price_usd:
+        path: price_usd
+      deviation_bps:
+        path: deviation_bps
+      peg_status:
+        path: peg_status
+      summary:
+        path: summary

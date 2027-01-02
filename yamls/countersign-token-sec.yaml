@@ -1,0 +1,80 @@
+version: "1"
+kind: miner
+slug: countersign-token-sec
+protocol: generic
+name: Countersign On-Chain Token Security, Proxy & Honeypot Auditor
+description: >
+  Multi-source token security auditor combining GoPlus EVM/Solana Token Security
+  API, Honeypot.is v2 buy/sell simulation, direct public EVM RPC bytecode and
+  EIP-1967/ZeppelinOS proxy implementation inspection, and canonical token
+  impersonation checks to verify honeypot, mint, freeze/blacklist, and tax risks.
+base_url: https://countersign.ink
+
+docs:
+  website: https://countersign.ink/miners.html
+  documentation: https://github.com/ANThonyRix/countersign-miners#countersign-token-sec
+  repository: https://github.com/ANThonyRix/countersign-miners
+
+auth:
+  type: none
+
+rate_limit_per_sec: 10
+cache_ttl_sec: 120
+circuit_threshold: 5
+circuit_cooldown_seconds: 30
+
+endpoints:
+  - path: /verify
+    external_path: /api/miners/countersign-token-sec/verify
+    method: GET
+    description: >
+      Verify whether a deployed token contract is safe to hold or trade on a
+      given chain, checking honeypot behavior, owner mint and freeze/blacklist
+      powers (including inside proxy implementations), taxes, and fake copies.
+    intents:
+      - TOKEN_SECURITY_VERIFY_GENERAL
+    params:
+      query:
+        required:
+          - name: token
+            type: string
+            intents: ["*"]
+            description: Token contract address (0x... or Solana mint) or canonical symbol.
+            example: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+          - name: chain
+            type: string
+            intents: ["*"]
+            description: Blockchain network (ethereum, base, arbitrum, optimism, polygon, bsc, avalanche, solana).
+            example: base
+
+semantics:
+  signal_mapping:
+    label_field: answer
+    confidence_field: confidence
+    reason_field: summary
+  supported_intents:
+    - TOKEN_SECURITY_VERIFY_GENERAL
+
+intent_mapping:
+  TOKEN_SECURITY_VERIFY_GENERAL:
+    endpoint: /verify
+    input:
+      token:
+        from: token
+        how: "Token contract address or symbol."
+      chain:
+        from: chain
+        how: "Blockchain network, e.g. ethereum or base."
+    output:
+      can_freeze:
+        path: can_freeze
+      can_mint:
+        path: can_mint
+      honeypot:
+        path: honeypot
+      risk_level:
+        path: risk_level
+      findings:
+        path: findings
+      summary:
+        path: summary

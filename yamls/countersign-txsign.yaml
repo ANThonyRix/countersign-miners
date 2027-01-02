@@ -1,0 +1,86 @@
+version: "1"
+kind: miner
+slug: countersign-txsign
+protocol: generic
+name: Countersign Transaction & EIP-712 Signing Risk Analyzer
+description: >
+  Deterministic pre-sign security analyzer for unsigned transactions, raw ABI
+  calldata, EIP-712 typed data (Permit, Permit2, Seaport/Blur orders), and
+  eth_sign requests. Screens spender addresses against official OFAC/UK/UN
+  sanctions and GoPlus Address Security and checks requesting origins against
+  live phishing feeds and dApp typosquatting rules.
+base_url: https://countersign.ink
+
+docs:
+  website: https://countersign.ink/miners.html
+  documentation: https://github.com/ANThonyRix/countersign-miners#countersign-txsign
+  repository: https://github.com/ANThonyRix/countersign-miners
+
+auth:
+  type: none
+
+rate_limit_per_sec: 10
+cache_ttl_sec: 0
+circuit_threshold: 5
+circuit_cooldown_seconds: 30
+
+endpoints:
+  - path: /signing-risk
+    external_path: /api/miners/countersign-txsign/signing-risk
+    method: POST
+    description: >
+      Evaluate whether an unsigned transaction, hex calldata, EIP-712 Permit,
+      marketplace order, or message is safe to sign on a given chain and origin,
+      returning a clear recommendation, risk_level, and concrete risk signals.
+    intents:
+      - TRANSACTION_SIGNING_RISK_GENERAL
+    params:
+      body:
+        required:
+          - name: payload
+            type: string
+            intents: ["*"]
+            description: Unsigned transaction JSON, hex calldata, EIP-712 typed data, or signing request description.
+            example: "Sign EIP-712 Permit for unlimited USDC approval to 0x8589427373d6d84e98730d7795d8f6f8731fda16 to claim airdrop"
+          - name: chain
+            type: string
+            intents: ["*"]
+            description: Blockchain network (ethereum, base, arbitrum, optimism, polygon, bsc, avalanche, solana).
+            example: ethereum
+        optional:
+          - name: origin
+            type: string
+            intents: ["*"]
+            description: Optional website URL or domain requesting the signature.
+            example: "https://uniswap-airdrop-claim.xyz"
+
+semantics:
+  signal_mapping:
+    label_field: answer
+    confidence_field: confidence
+    reason_field: summary
+  supported_intents:
+    - TRANSACTION_SIGNING_RISK_GENERAL
+
+intent_mapping:
+  TRANSACTION_SIGNING_RISK_GENERAL:
+    endpoint: /signing-risk
+    input:
+      payload:
+        from: payload
+        how: "The transaction, typed data, calldata, or message to be signed."
+      chain:
+        from: chain
+        how: "Blockchain network, e.g. ethereum or base."
+      origin:
+        from: origin
+        how: "Optional site or app asking for the signature."
+    output:
+      recommendation:
+        path: recommendation
+      risk_level:
+        path: risk_level
+      signals:
+        path: signals
+      summary:
+        path: summary

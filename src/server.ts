@@ -18,6 +18,10 @@ import { getNewsHeadlines, searchNews } from "./miners/intel.ts";
 import { enrichB2bEntity } from "./miners/enrich.ts";
 import { propagateSupplyChainDisruption } from "./miners/supply-chain.ts";
 import { analyzePlainLanguageSituation } from "./miners/situation.ts";
+import { verifyStablecoinPeg } from "./miners/peg.ts";
+import { verifyTokenSecurity } from "./miners/token-sec.ts";
+import { assessBlockchainAddressRisk } from "./miners/addr-risk.ts";
+import { assessTransactionSigningRisk } from "./miners/txsign.ts";
 import { validateMinerYaml } from "./scripts/yaml-hash.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -576,6 +580,51 @@ export function createMinerServer(screener = SanctionsScreener.fromFile(SANCTION
           has_backup_provider: hasBackup,
           buffer_days: bufferDays,
         });
+        return sendJson(res, 200, result);
+      }
+
+      // ── Miner 16: countersign-peg ──────────────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-peg/verify") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const stablecoin = paramStr(url, body, "stablecoin", "token", "symbol", "asset", "coin");
+        const chain = paramStr(url, body, "chain", "network");
+        if (!stablecoin) return sendJson(res, 400, { error: "Missing required parameter: stablecoin" });
+        const result = await verifyStablecoinPeg(stablecoin, chain || undefined);
+        return sendJson(res, 200, result);
+      }
+
+      // ── Miner 17: countersign-token-sec ────────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-token-sec/verify") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const token = paramStr(url, body, "token", "address", "contract", "symbol");
+        const chain = paramStr(url, body, "chain", "network") || "ethereum";
+        if (!token) return sendJson(res, 400, { error: "Missing required parameter: token" });
+        const result = await verifyTokenSecurity(token, chain);
+        return sendJson(res, 200, result);
+      }
+
+      // ── Miner 18: countersign-txsign ───────────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-txsign/signing-risk") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const payload = paramStr(url, body, "payload", "transaction", "tx", "data", "message", "typed_data");
+        const chain = paramStr(url, body, "chain", "network") || "ethereum";
+        const origin = paramStr(url, body, "origin", "site", "url", "domain");
+        if (!payload) return sendJson(res, 400, { error: "Missing required parameter: payload" });
+        const result = await assessTransactionSigningRisk(payload, chain, origin || undefined, runtime.screener);
+        return sendJson(res, 200, result);
+      }
+
+      // ── Miner 19: countersign-addr-risk ────────────────────────────────────
+      if ((method === "GET" || method === "POST") && p === "/api/miners/countersign-addr-risk/assess") {
+        runtime.requestCount++;
+        const body = method === "POST" ? await readBody(req) : {};
+        const address = paramStr(url, body, "address", "wallet", "account", "contract");
+        const chain = paramStr(url, body, "chain", "network") || "ethereum";
+        if (!address) return sendJson(res, 400, { error: "Missing required parameter: address" });
+        const result = await assessBlockchainAddressRisk(address, chain, runtime.screener);
         return sendJson(res, 200, result);
       }
 
