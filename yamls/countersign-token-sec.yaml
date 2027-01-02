@@ -55,6 +55,41 @@ semantics:
   supported_intents:
     - TOKEN_SECURITY_VERIFY_GENERAL
 
+input_schema:
+  type: object
+  required:
+    - token
+    - chain
+  properties:
+    token:
+      type: string
+      description: Token contract address (0x... or Solana mint) or canonical symbol.
+    chain:
+      type: string
+      description: Blockchain network (ethereum, base, arbitrum, optimism, polygon, bsc, avalanche, solana).
+
+output_schema:
+  type: object
+  properties:
+    can_freeze:
+      type: boolean
+    can_mint:
+      type: boolean
+    honeypot:
+      type: boolean
+    risk_level:
+      type: string
+    findings:
+      type: array
+      items:
+        type: string
+    summary:
+      type: string
+    answer:
+      type: string
+    confidence:
+      type: number
+
 intent_mapping:
   TOKEN_SECURITY_VERIFY_GENERAL:
     endpoint: /verify

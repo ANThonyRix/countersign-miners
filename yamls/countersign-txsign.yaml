@@ -62,6 +62,40 @@ semantics:
   supported_intents:
     - TRANSACTION_SIGNING_RISK_GENERAL
 
+input_schema:
+  type: object
+  required:
+    - payload
+    - chain
+  properties:
+    payload:
+      type: string
+      description: Unsigned transaction JSON, hex calldata, EIP-712 typed data, or signing request description.
+    chain:
+      type: string
+      description: Blockchain network (ethereum, base, arbitrum, optimism, polygon, bsc, avalanche, solana).
+    origin:
+      type: string
+      description: Optional website URL or domain requesting the signature.
+
+output_schema:
+  type: object
+  properties:
+    recommendation:
+      type: string
+    risk_level:
+      type: string
+    signals:
+      type: array
+      items:
+        type: string
+    summary:
+      type: string
+    answer:
+      type: string
+    confidence:
+      type: number
+
 intent_mapping:
   TRANSACTION_SIGNING_RISK_GENERAL:
     endpoint: /signing-risk

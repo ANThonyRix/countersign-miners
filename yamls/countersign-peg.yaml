@@ -56,6 +56,34 @@ semantics:
   supported_intents:
     - STABLECOIN_PEG_VERIFY_GENERAL
 
+input_schema:
+  type: object
+  required:
+    - stablecoin
+  properties:
+    stablecoin:
+      type: string
+      description: Stablecoin symbol (e.g. USDC, USDT, DAI, EURC) or contract address.
+    chain:
+      type: string
+      description: Optional blockchain network (e.g. ethereum, base, arbitrum, solana).
+
+output_schema:
+  type: object
+  properties:
+    price_usd:
+      type: number
+    deviation_bps:
+      type: number
+    peg_status:
+      type: string
+    summary:
+      type: string
+    answer:
+      type: string
+    confidence:
+      type: number
+
 intent_mapping:
   STABLECOIN_PEG_VERIFY_GENERAL:
     endpoint: /verify

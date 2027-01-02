@@ -55,6 +55,37 @@ semantics:
   supported_intents:
     - BLOCKCHAIN_ADDRESS_RISK_GENERAL
 
+input_schema:
+  type: object
+  required:
+    - address
+    - chain
+  properties:
+    address:
+      type: string
+      description: Wallet or smart contract address to screen.
+    chain:
+      type: string
+      description: Blockchain network (ethereum, base, arbitrum, optimism, polygon, bsc, avalanche, solana).
+
+output_schema:
+  type: object
+  properties:
+    risk_level:
+      type: string
+    risk_score:
+      type: number
+    signals:
+      type: array
+      items:
+        type: string
+    summary:
+      type: string
+    answer:
+      type: string
+    confidence:
+      type: number
+
 intent_mapping:
   BLOCKCHAIN_ADDRESS_RISK_GENERAL:
     endpoint: /assess
